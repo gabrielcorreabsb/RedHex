@@ -1,27 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-labelledby="title">
-  <title id="title">RedHex mark</title>
+  <title id="title">RedHex</title>
   <defs>
     <linearGradient id="nightBg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#1C171D"/>
       <stop offset="100%" stop-color="#100D11"/>
     </linearGradient>
-    <linearGradient id="redBar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FF3B57"/>
-      <stop offset="55%" stop-color="#E8233F"/>
-      <stop offset="100%" stop-color="#C21832"/>
+    <linearGradient id="topFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F3F4"/>
+      <stop offset="100%" stop-color="#D2C9CE"/>
+    </linearGradient>
+    <linearGradient id="leftFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF3B5C"/>
+      <stop offset="100%" stop-color="#C91834"/>
+    </linearGradient>
+    <linearGradient id="rightFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9E132B"/>
+      <stop offset="100%" stop-color="#590C1B"/>
+    </linearGradient>
+    <linearGradient id="coreGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF6B84"/>
+      <stop offset="100%" stop-color="#E8233F"/>
     </linearGradient>
   </defs>
+
   <rect x="4" y="4" width="312" height="312" rx="68" fill="url(#nightBg)" stroke="#3D202A" stroke-width="4"/>
-  <rect x="44" y="264" width="232" height="4" rx="2" fill="#3B242B"/>
-  <g transform="translate(34 60)">
-    <g fill="url(#redBar)">
-      <rect x="0" y="0" width="24" height="78" rx="12"/>
-      <rect x="38" y="32" width="24" height="78" rx="12"/>
-      <rect x="76" y="64" width="24" height="78" rx="12"/>
-      <rect x="152" y="64" width="24" height="78" rx="12"/>
-      <rect x="190" y="32" width="24" height="78" rx="12"/>
-      <rect x="228" y="0" width="24" height="78" rx="12"/>
-    </g>
-    <rect x="114" y="96" width="24" height="78" rx="12" fill="#F7F3F4"/>
-  </g>
+
+  <!-- Outer beveled hex frame -->
+  <polygon points="160,46 259,103 259,217 160,274 61,217 61,103" fill="#26141C"/>
+
+  <!-- Isometric 3D faceted die faces -->
+  <polygon points="160,54 252,107 160,160 68,107" fill="url(#topFace)"/>
+  <polygon points="68,107 160,160 160,266 68,213" fill="url(#leftFace)"/>
+  <polygon points="252,107 252,213 160,266 160,160" fill="url(#rightFace)"/>
+
+  <!-- Inner socket and glowing Hex Core -->
+  <polygon points="160,106 207,133 207,187 160,214 113,187 113,133" fill="#141016"/>
+  <polygon points="160,122 193,141 193,179 160,198 127,179 127,141" fill="url(#coreGlow)"/>
 </svg>

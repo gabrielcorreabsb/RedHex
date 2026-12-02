@@ -88,13 +88,13 @@
                 gradients[id] = stops;
         }
 
-        var rects = new System.Collections.Generic.List<(double X, double Y, double W, double H, double Rx, string Fill, string Stroke, double StrokeW)>();
+        var shapes = new System.Collections.Generic.List<(bool IsPoly, double X, double Y, double W, double H, double Rx, double[] Xs, double[] Ys, double MinY, double MaxY, string Fill, string Stroke, double StrokeW)>();
         var txRegex = new System.Text.RegularExpressions.Regex(@"translate\(\s*([+-]?[\d.]+)(?:[\s,]+([+-]?[\d.]+))?\s*\)");
         var stack = new System.Collections.Generic.Stack<(double Ox, double Oy, string Fill)>();
         stack.Push((0.0, 0.0, ""));
 
         foreach (System.Text.RegularExpressions.Match tm in System.Text.RegularExpressions.Regex.Matches(
-            svgText, @"<(/?)(g|rect)\b([^>]*?)(/?)>"))
+            svgText, @"<(/?)(g|rect|polygon)\b([^>]*?)(/?)>"))
         {
             bool isClose = tm.Groups[1].Value == "/";
             var tagName = tm.Groups[2].Value;
@@ -131,17 +131,76 @@
                 var cur = stack.Peek();
                 var f = Attr(attrs, "fill");
                 var eff = string.IsNullOrWhiteSpace(f) ? cur.Fill : f;
-                rects.Add((
-                    cur.Ox + ParseD(Attr(attrs, "x")),
-                    cur.Oy + ParseD(Attr(attrs, "y")),
-                    ParseD(Attr(attrs, "width")),
-                    ParseD(Attr(attrs, "height")),
-                    ParseD(Attr(attrs, "rx")),
+                double rx = cur.Ox + ParseD(Attr(attrs, "x"));
+                double ry = cur.Oy + ParseD(Attr(attrs, "y"));
+                double rw = ParseD(Attr(attrs, "width"));
+                double rh = ParseD(Attr(attrs, "height"));
+                shapes.Add((
+                    false,
+                    rx, ry, rw, rh, ParseD(Attr(attrs, "rx")),
+                    null, null, ry, ry + rh,
                     eff,
                     Attr(attrs, "stroke"),
                     ParseD(Attr(attrs, "stroke-width"))
                 ));
             }
+            else if (tagName == "polygon" && !isClose)
+            {
+                var cur = stack.Peek();
+                var f = Attr(attrs, "fill");
+                var eff = string.IsNullOrWhiteSpace(f) ? cur.Fill : f;
+                var nums = System.Text.RegularExpressions.Regex.Matches(
+                    Attr(attrs, "points"), @"[+-]?\d+(?:\.\d+)?");
+                int count = nums.Count / 2;
+                if (count >= 3)
+                {
+                    var xs = new double[count];
+                    var ys = new double[count];
+                    double minY = double.MaxValue, maxY = double.MinValue;
+                    for (int i = 0; i < count; i++)
+                    {
+                        xs[i] = cur.Ox + ParseD(nums[i * 2].Value);
+                        ys[i] = cur.Oy + ParseD(nums[i * 2 + 1].Value);
+                        if (ys[i] < minY) minY = ys[i];
+                        if (ys[i] > maxY) maxY = ys[i];
+                    }
+                    shapes.Add((
+                        true,
+                        0.0, 0.0, 0.0, 0.0, 0.0,
+                        xs, ys, minY, maxY,
+                        eff,
+                        Attr(attrs, "stroke"),
+                        ParseD(Attr(attrs, "stroke-width"))
+                    ));
+                }
+            }
+        }
+
+        double PolygonSdf(double px, double py, double[] xs, double[] ys)
+        {
+            int n = xs.Length;
+            double d = (px - xs[0]) * (px - xs[0]) + (py - ys[0]) * (py - ys[0]);
+            double s = 1.0;
+            for (int i = 0, j = n - 1; i < n; j = i, i++)
+            {
+                double ex = xs[j] - xs[i];
+                double ey = ys[j] - ys[i];
+                double wx = px - xs[i];
+                double wy = py - ys[i];
+                double denom = ex * ex + ey * ey;
+                double t = denom > 1e-12 ? Clamp((wx * ex + wy * ey) / denom, 0.0, 1.0) : 0.0;
+                double bx = wx - ex * t;
+                double by = wy - ey * t;
+                double d2 = bx * bx + by * by;
+                if (d2 < d) d = d2;
+
+                bool c1 = py >= ys[i];
+                bool c2 = py < ys[j];
+                bool c3 = ex * wy > ey * wx;
+                if ((c1 && c2 && c3) || (!c1 && !c2 && !c3))
+                    s = -s;
+            }
+            return s * System.Math.Sqrt(d);
         }
 
         double RoundedRectSdf(double px, double py, double x, double y, double w, double h, double r)
@@ -273,12 +332,15 @@
                         {
                             double px = (x + (sx + 0.5) / ss) * scaleX;
                             double pr = 0, pg = 0, pb = 0, pa = 0;
-                            foreach (var rc in rects)
+                            foreach (var sh in shapes)
                             {
-                                double d = RoundedRectSdf(px, py, rc.X, rc.Y, rc.W, rc.H, rc.Rx);
+                                double d = sh.IsPoly
+                                    ? PolygonSdf(px, py, sh.Xs, sh.Ys)
+                                    : RoundedRectSdf(px, py, sh.X, sh.Y, sh.W, sh.H, sh.Rx);
                                 if (d <= 0.0)
                                 {
-                                    var col = SampleFill(rc.Fill, rc.H > 0 ? (py - rc.Y) / rc.H : 0.0);
+                                    double spanY = sh.MaxY - sh.MinY;
+                                    var col = SampleFill(sh.Fill, spanY > 0.0 ? (py - sh.MinY) / spanY : 0.0);
                                     if (col.A > 0)
                                     {
                                         double a = col.A / 255.0;
@@ -288,12 +350,12 @@
                                         pa = a + pa * (1.0 - a);
                                     }
                                 }
-                                if (rc.StrokeW > 0.0 && !string.IsNullOrWhiteSpace(rc.Stroke))
+                                if (sh.StrokeW > 0.0 && !string.IsNullOrWhiteSpace(sh.Stroke))
                                 {
-                                    double half = rc.StrokeW * 0.5;
+                                    double half = sh.StrokeW * 0.5;
                                     if (System.Math.Abs(d) <= half)
                                     {
-                                        var sc = ParseHex(rc.Stroke);
+                                        var sc = ParseHex(sh.Stroke);
                                         if (sc.A > 0)
                                         {
                                             double a = sc.A / 255.0;

@@ -1,24 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="title">
   <title id="title">RedHex: even frames, measured</title>
+  <defs>
+    <linearGradient id="topFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F3F4"/>
+      <stop offset="100%" stop-color="#D2C9CE"/>
+    </linearGradient>
+    <linearGradient id="leftFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF3B5C"/>
+      <stop offset="100%" stop-color="#C91834"/>
+    </linearGradient>
+    <linearGradient id="rightFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9E132B"/>
+      <stop offset="100%" stop-color="#590C1B"/>
+    </linearGradient>
+    <linearGradient id="coreGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF6B84"/>
+      <stop offset="100%" stop-color="#E8233F"/>
+    </linearGradient>
+  </defs>
+
   <rect width="1200" height="340" rx="20" fill="#120F12"/>
 
-  <!-- Frame timeline: evenly spaced ticks -->
+  <!-- Subtle measurement ticks -->
   <g stroke="#38272D" stroke-width="2">
-    <path d="M64 292H1136"/>
-    <path d="M64 286V298M198 286V298M332 286V298M466 286V298M600 286V298M734 286V298M868 286V298M1002 286V298M1136 286V298"/>
+    <line x1="88" y1="292" x2="1112" y2="292"/>
+    <line x1="88" y1="286" x2="88" y2="298"/>
+    <line x1="344" y1="286" x2="344" y2="298"/>
+    <line x1="600" y1="286" x2="600" y2="298"/>
+    <line x1="856" y1="286" x2="856" y2="298"/>
+    <line x1="1112" y1="286" x2="1112" y2="298"/>
   </g>
 
-  <!-- Mark: seven equal frames, equally spaced -->
-  <g transform="translate(88 70)">
-    <g fill="#E8233F">
-      <rect x="0" y="0" width="22" height="66" rx="11"/>
-      <rect x="38" y="35" width="22" height="66" rx="11"/>
-      <rect x="76" y="70" width="22" height="66" rx="11"/>
-      <rect x="152" y="70" width="22" height="66" rx="11"/>
-      <rect x="190" y="35" width="22" height="66" rx="11"/>
-      <rect x="228" y="0" width="22" height="66" rx="11"/>
-    </g>
-    <rect x="114" y="105" width="22" height="66" rx="11" fill="#F7F3F4"/>
+  <!-- Hex Core Mark -->
+  <g transform="translate(72 28) scale(0.85)">
+    <polygon points="160,46 259,103 259,217 160,274 61,217 61,103" fill="#26141C"/>
+    <polygon points="160,54 252,107 160,160 68,107" fill="url(#topFace)"/>
+    <polygon points="68,107 160,160 160,266 68,213" fill="url(#leftFace)"/>
+    <polygon points="252,107 252,213 160,266 160,160" fill="url(#rightFace)"/>
+    <polygon points="160,106 207,133 207,187 160,214 113,187 113,133" fill="#141016"/>
+    <polygon points="160,122 193,141 193,179 160,198 127,179 127,141" fill="url(#coreGlow)"/>
   </g>
 
   <!-- Wordmark drawn as paths, so it does not depend on installed fonts -->

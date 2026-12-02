@@ -1,11 +1,17 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
-    <!-- RedHex Mark (mirrors docs/brand/mark.svg geometry and colors) -->
+    <!-- RedHex Mark (mirrors docs/brand/mark.svg Hex Core geometry and colors) -->
     <DrawingImage x:Key="RedHexMarkImage">
         <DrawingImage.Drawing>
             <DrawingGroup>
-                <GeometryDrawing Brush="#161217">
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#1C171D" Offset="0"/>
+                            <GradientStop Color="#100D11" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
                     <GeometryDrawing.Pen>
                         <Pen Brush="#3D202A" Thickness="4"/>
                     </GeometryDrawing.Pen>
@@ -13,26 +19,58 @@
                         <RectangleGeometry Rect="4,4,312,312" RadiusX="68" RadiusY="68"/>
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <GeometryDrawing Brush="#3B242B">
+                <GeometryDrawing Brush="#26141C">
                     <GeometryDrawing.Geometry>
-                        <RectangleGeometry Rect="44,264,232,4" RadiusX="2" RadiusY="2"/>
+                        <PathGeometry Figures="M 160,46 L 259,103 L 259,217 L 160,274 L 61,217 L 61,103 Z"/>
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <GeometryDrawing Brush="#E8233F">
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#F7F3F4" Offset="0"/>
+                            <GradientStop Color="#D2C9CE" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
                     <GeometryDrawing.Geometry>
-                        <GeometryGroup>
-                            <RectangleGeometry Rect="34,60,24,78" RadiusX="12" RadiusY="12"/>
-                            <RectangleGeometry Rect="72,92,24,78" RadiusX="12" RadiusY="12"/>
-                            <RectangleGeometry Rect="110,124,24,78" RadiusX="12" RadiusY="12"/>
-                            <RectangleGeometry Rect="186,124,24,78" RadiusX="12" RadiusY="12"/>
-                            <RectangleGeometry Rect="224,92,24,78" RadiusX="12" RadiusY="12"/>
-                            <RectangleGeometry Rect="262,60,24,78" RadiusX="12" RadiusY="12"/>
-                        </GeometryGroup>
+                        <PathGeometry Figures="M 160,54 L 252,107 L 160,160 L 68,107 Z"/>
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <GeometryDrawing Brush="#F7F3F4">
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FF3B5C" Offset="0"/>
+                            <GradientStop Color="#C91834" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
                     <GeometryDrawing.Geometry>
-                        <RectangleGeometry Rect="148,156,24,78" RadiusX="12" RadiusY="12"/>
+                        <PathGeometry Figures="M 68,107 L 160,160 L 160,266 L 68,213 Z"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#9E132B" Offset="0"/>
+                            <GradientStop Color="#590C1B" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M 252,107 L 252,213 L 160,266 L 160,160 Z"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#141016">
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M 160,106 L 207,133 L 207,187 L 160,214 L 113,187 L 113,133 Z"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FF6B84" Offset="0"/>
+                            <GradientStop Color="#E8233F" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Geometry>
+                        <PathGeometry Figures="M 160,122 L 193,141 L 193,179 L 160,198 L 127,179 L 127,141 Z"/>
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
             </DrawingGroup>

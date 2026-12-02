@@ -1,39 +1,19 @@
-# RedHex: visual identity
+# RedHex brand assets
 
-## Name
+These vector files exist to make the repository and launcher recognizable at a glance.
 
-**RedHex.** "Red" names the target: AMD Radeon. "Hex" reflects low-level hexadecimal engineering and shader/runtime instrumentation.
+- **Name:** `RedHex` (`REDHEX` in uppercase headings and caps marks).
+- **Mark ([mark.svg](mark.svg)):** **Hex Core** — an isometric 3D faceted hexagon (GPU die / compute block) with a top white facet, crimson left/right shaded facets, and a glowing crimson inner hex core. Mirrors the launcher icon (`RedHex.ico`) and WPF `RedHexMarkImage` resource.
+- **Banner ([banner.svg](banner.svg)):** The **Hex Core** mark paired with the `REDHEX` wordmark and timeline ticks.
+- **Colors:**
 
-Write it as `RedHex` (`redhex` for the CLI binary, crates, and local config folder). Do not use game titles or publisher trademarks in the name, logo, or artwork.
-
-## Mark
-
-Seven bars of equal size, evenly spaced, framing the measured center frame.
-
-| Element | Meaning |
-|---|---|
-| Equal size and spacing | Consistent frame times |
-| Six crimson bars | Six parallel frame-pacing cadence marks |
-| The single white bar | The frame under measurement: a change is judged on data |
-
-| File | Use |
-|---|---|
-| [banner.svg](banner.svg) | README header |
-| [mark.svg](mark.svg) | Avatar, launcher sidebar/window mark, and MSBuild-generated Windows `.ico` |
-
-## Colors
-
-| Name | Hex | Use |
+| Token | Hex | Role |
 |---|---|---|
-| Night | `#120F12` | Background |
-| Red | `#E8233F` | Primary, and `RED` in the wordmark |
-| Probe | `#F7F3F4` | The highlighted bar and `HEX` in the wordmark |
-| Slate | `#A9A1A7` | Secondary text |
+| Night Graphite | `#120F12` | Banner surface & dark badge |
+| Probe White | `#F7F3F4` | Top isometric facet & wordmark contrast |
+| Core Glow | `#FF6B84` → `#E8233F` | Inner hex core & primary accent |
+| Crimson Facets | `#FF3B5C` / `#9E132B` | Isometric left & right shaded facets |
+| Obsidian Socket | `#141016` | Inner recessed core socket |
+| Warm Slate | `#A9A1A7` | Secondary text |
 
-Both files carry their own background, so they read the same in light and dark themes. Red points to Radeon, but the identity uses its own shade, mark and lettering. It does not copy AMD, Radeon, Microsoft or game logos.
-
-## Rules
-
-- Keep clear space of at least one bar width around the mark.
-- Do not stretch, rotate or recolor single bars.
-- SVG files are hand-written shapes only: no embedded images, scripts or traced artwork. `cargo xtask policy` accepts SVG only in this folder.
+Keep all brand files as pure vector SVG (`mark.svg` using `<rect>` and `<polygon>` geometry for crisp `.ico` rasterization), with no embedded raster `<image>`, `<script>`, or `data:` URIs.
