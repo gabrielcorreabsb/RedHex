@@ -76,7 +76,7 @@ git show <commit>
 Check every item before accepting:
 
 1. **Correctness & edge cases:** Verify the code matches every adaptation requested and did not reintroduce bugs from the reference port (e.g., missing `install()`, overly broad lock acquisition on `< 2` items, missing `phase2_prof` counters, or missing rehash wiring).
-2. **Warnings & tests:** Confirm `0` compiler warnings in `--release` and `--features diagnostics`, `xtask` (`12/12`) + `cargo xtask policy` pass, and serialized GPU/shader tests (`-- --test-threads=1`) pass without ignored/relaxed regressions.
+2. **Warnings & tests:** Confirm `0` compiler warnings in `--release` and `--features diagnostics`, `xtask` (`18/18`) + `cargo xtask policy` pass, and serialized GPU/shader tests (`-- --test-threads=1`) pass without ignored/relaxed regressions.
 3. **Policy & invariants:**
    - [CREDITS.md](../../CREDITS.md) and commit message name all sources, commits, and authors.
    - `Cargo.toml` / `Cargo.lock` untouched (unless pre-approved).
@@ -153,18 +153,21 @@ Report commit hash(es), `git diff --stat`, and exact verification outputs for Or
 
 ---
 
-## 5. Current Handoff Snapshot (Updated `dev` @ `4d7c0146`)
+## 5. Current Handoff Snapshot (Updated `dev` @ `19feaffc`, `main` @ `94503647`)
 
 - **Integrated on `dev`:**
-  - `upstream/main` mirror synced to `2dc89da` (`v2026.11.30.5`); `.refs/` tooling + `docs/guides/rdna4-optimization-guide.md` + `docs/ops/reference-repositories.md` + `CREDITS.md` in place.
-  - **PR 1 (Quick Wins):** `REDHEX_GUARD_BATCH` (`0d1d7d9c`), `REDHEX_HEAP_WINDOWS_USED` (`0cf6a405`), `REDHEX_UNORDERED_NOW_KB` (`75821719`).
-  - **PR 2 (GPU Batching):** `REDHEX_CARD_BATCH` (`69ba2beb`) + `shadow::card_piece_runs` bitset join.
-- **Pending review on `feat/razda4a-tier1` (peer RDNA fork Tier 1 ports, credited in `CREDITS.md`):** XMA VLC LUT + atomic voice bitset (`d60038e7`), multi-range `CopyDescriptors` / `null_main` skip / `clear_twin` guard (`e54acb6e`), cached scratch GPU VA + chunked `AddressHash` (`697c50d7`), `State::reset` reuse + generational SRV caches (`4e291a6c`), opt-in `REDHEX_FRAMEGEN_EMA=1` pacing (`dfecd646`).
+  - `upstream/main` mirror synced to `2dc89da`; `.refs/` tooling + `docs/guides/rdna4-optimization-guide.md` + `docs/ops/reference-repositories.md` + `CREDITS.md` in place.
+  - **PR 1 (Quick Wins):** `REDHEX_GUARD_BATCH`, `REDHEX_HEAP_WINDOWS_USED`, `REDHEX_UNORDERED_NOW_KB`.
+  - **PR 2 (GPU Batching):** `REDHEX_CARD_BATCH` + `shadow::card_piece_runs` bitset join.
+  - **RAZDA4A XEN Tier 1 ports (`821019ba`):** XMA VLC LUT + atomic voice bitset, multi-range `CopyDescriptors` / `null_main` skip / `clear_twin` guard, cached scratch GPU VA + chunked `AddressHash`, `State::reset` reuse + generational SRV caches, opt-in `REDHEX_FRAMEGEN_EMA=1`.
+  - **Launcher, Rebrand & Brand (`d2bf36bf`, `4e033b9b`, `19feaffc`):** Localized/redesigned WPF launcher, complete RedHex rebrand + docs reorg + title-agnostic `release/RedHex.ps1`, and **Hex Core** SVG/WPF/`.ico` brand assets (mirrored onto `main` @ `94503647`).
+- **Remotes & Mirrors:**
+  - `codeberg` (`https://codeberg.org/snaked/redhex.git`): primary full-history remote (`dev` + `main`).
+  - `origin` (`https://github.com/gabrielcorreabsb/RedHex.git`): clean standalone public GitHub mirror (`main` only).
 - **Active external worktrees (`git worktree list`):**
-  - `..\RedHex-wt-shader-rdna4` on `feat/shader-rdna4` (branched from `c2637cd2`): prepared for the RDNA 4 Shader Lane Wave 1 (6 commits: constant-trip loops, RT-off occluded shadow rays via `REDHEX_BVH_BUILDER`, packed 4-channel integer store + 4-byte dword alignment, EXEC/VALU + `s_xor` SGPR tracking, DXIL CFG opt, bump `TRANSLATOR_VERSION` `6 -> 7` + `.refs/` Wave 2 audit). Zero hot-file conflict with PR 2; remember to avoid running `cargo` concurrently across worktrees and test with an isolated `REDHEX_CACHE_DIR`.
-  - `..\RedHex-wt-slim-agents` on `feat/slim-agents` (`4fb46e86`).
+  - None (only the primary checkout is active).
 - **Next queued milestones (see [ROADMAP.md](../../ROADMAP.md)):**
-  1. Review and integrate `feat/shader-rdna4` when the External Coding Agent returns its commits/verification results.
-  2. Prepare **PR 3** (`foxhound` `662ed959` + `1af17abf` / `56a32415` — async submit `submit_split` / `ask_first` / `off_line` behind opt-in `REDHEX_...`, mandatory `crates/redhex-gpu/tests/replay.rs` + `REDHEX_D3D12_DEBUG=1` checks).
+  1. RDNA 4 Shader Lane Wave 1 (constant-trip loops, RT-off occluded shadow rays via `REDHEX_BVH_BUILDER`, packed 4-channel integer store + 4-byte dword alignment, EXEC/VALU + `s_xor` SGPR tracking, DXIL CFG opt, bump `TRANSLATOR_VERSION` with isolated `REDHEX_CACHE_DIR`).
+  2. **PR 3:** `foxhound` `662ed959` + `1af17abf` / `56a32415` — async submit (`submit_split` / `ask_first` / `off_line`) behind opt-in `REDHEX_...`, mandatory `crates/redhex-gpu/tests/replay.rs` + `REDHEX_D3D12_DEBUG=1` checks.
   3. **Safety Net & Tuning:** test `REDHEX_PORT_CONSTANTS=0` A/B baseline and `Darner` `3fed39f8` (512 MiB DXGI headroom).
-  4. **Pre-Push Checklist (only when user explicitly requests `git push`):** fix the 5 pre-existing Clippy `-D warnings` lints (`crates/redhex-gpu/src/draw.rs:3343,3367`, `crates/redhex-hle/src/rehydrate_prep.rs:218`, `crates/redhex-hle/src/modules/gameinput.rs:2240`, `crates/redhex-shader/src/emit/waterfall_tests.rs:114` — ask before modifying `crates/redhex-shader`), and confirm any repository rename / default branch switch / optional `redhex-rhi` signature-check trimming with the user.
+  4. **Clippy cleanup:** fix the 5 pre-existing Clippy `-D warnings` lints (`crates/redhex-gpu/src/draw.rs:3343,3367`, `crates/redhex-hle/src/rehydrate_prep.rs:218`, `crates/redhex-hle/src/modules/gameinput.rs:2240`, `crates/redhex-shader/src/emit/waterfall_tests.rs:114` — ask before modifying `crates/redhex-shader`).

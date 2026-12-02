@@ -8,6 +8,8 @@
     "data": "{data}"
   },
   "base": {
+    "MIMALLOC_ARENA_EAGER_COMMIT": "0",
+    "MIMALLOC_PURGE_DELAY": "0",
     "REDHEX_ALLOW_TEARING": "1",
     "REDHEX_AMBIENT": "0.75",
     "REDHEX_AMBIENT_AIR": "1.5",
@@ -15,8 +17,10 @@
     "REDHEX_BURY_LAG": "4",
     "REDHEX_CACHE_DIR": "{cache}",
     "REDHEX_CARD_AWAKE": "1",
+    "REDHEX_CARD_BUFFERS_MIN_MB": "1",
     "REDHEX_CARD_REHASH_RUNS": "1",
     "REDHEX_CARD_STEPS": "2",
+    "REDHEX_CARD_WINDOWS_MB": "2560",
     "REDHEX_CLOSED_PLAN": "1",
     "REDHEX_COMPUTE_LATE_WAIT_MS": "400",
     "REDHEX_COMPUTE_WAIT_MS": "5000",
@@ -26,9 +30,11 @@
     "REDHEX_FIDELITYFX_FRAMEGEN": "1",
     "REDHEX_FILE_CACHE": "1",
     "REDHEX_FILE_PHYSICAL": "auto",
+    "REDHEX_FILL_TITLE": "2",
     "REDHEX_FRAMEGEN_AHEAD": "1",
     "REDHEX_FRAMEGEN_HUDLESS": "1",
     "REDHEX_FRAME_INTERVAL_MS": "16.667",
+    "REDHEX_FSR_4K": "performance",
     "REDHEX_FSR_PC": "1",
     "REDHEX_GAME_DIR": "{game}",
     "REDHEX_HELPER_PRIORITY": "1",
@@ -56,8 +62,12 @@
     "REDHEX_PANEL": "1",
     "REDHEX_PANEL_POS": "top-right",
     "REDHEX_PIPELINE_BOOK": "1",
+    "REDHEX_PIPELINE_WAIT_MS": "16",
     "REDHEX_PIPELINE_WORKERS": "4",
     "REDHEX_PLACED_ORDER": "1",
+    "REDHEX_PORT_ALL": "1",
+    "REDHEX_PORT_CBV": "1",
+    "REDHEX_PORT_CONSTANTS": "1",
     "REDHEX_PORT_DESCRIPTORS": "1",
     "REDHEX_PORT_GUARD": "1",
     "REDHEX_PORT_JOURNAL": "1",
@@ -66,7 +76,7 @@
     "REDHEX_RELAY_COPY": "1",
     "REDHEX_RESIDENCY": "1",
     "REDHEX_SCALAR_SPLITS": "0",
-    "REDHEX_SCRATCH_SPARE_MB": "16",
+    "REDHEX_SCRATCH_SPARE_MB": "128",
     "REDHEX_SEGMENT_TIGHT": "92",
     "REDHEX_SEND_BAR": "0",
     "REDHEX_SHOW_AFTER": "1",
@@ -83,12 +93,16 @@
     "REDHEX_THIN_THREADS": "4",
     "REDHEX_UPLOAD_AHEAD": "1",
     "REDHEX_UP_QUEUE": "1",
+    "REDHEX_VIEW_HEAP_BITS": "22",
     "REDHEX_VSYNC": "0",
     "REDHEX_WAIT_RESIDENT": "textures",
+    "REDHEX_WC_KEEP_STORES": "1",
     "REDHEX_WC_NO_BACK": "1",
     "REDHEX_WIDE_BACK": "1",
     "REDHEX_WIDE_SPIN": "100",
-    "REDHEX_WINDOW_IDLE_MS": "2500"
+    "REDHEX_WINDOWS_BAR_MB": "1024",
+    "REDHEX_WINDOW_IDLE_MS": "2500",
+    "REDHEX_WINDOW_KB": "512"
   },
   "invariants": {
     "REDHEX_COMPUTE_WAIT_MS": "5000",
@@ -116,7 +130,6 @@
       "title": "Max FPS Experimental (PORT_CBV)",
       "blurb": "Enables experimental constant-buffer port (PORT_CBV=1, PLACE=1, SHADOW=2). Revert if graphical glitches occur.",
       "overrides": {
-        "REDHEX_PORT_CBV": "1",
         "REDHEX_PORT_CBV_PLACE": "1",
         "REDHEX_PORT_CBV_SHADOW": "2"
       }
@@ -159,9 +172,7 @@
       "overrides": {
         "REDHEX_HEAP_RECHECK": "0",
         "REDHEX_LANE_CORE": "1",
-        "REDHEX_PIPELINE_WAIT_MS": "16",
-        "REDHEX_THIN_THREADS": "6",
-        "REDHEX_WC_KEEP_STORES": "1"
+        "REDHEX_THIN_THREADS": "6"
       }
     }
   ]

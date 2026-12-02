@@ -26,6 +26,8 @@
                     <StackPanel>
                         <TextBlock Text="{local:Loc Wizard_Step1Title}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
                         <TextBlock x:Name="TxtRuntimeStatus" Style="{StaticResource BodyMuted}"/>
+                        <Button x:Name="BtnLocateRuntime" Content="{local:Loc Home_LocateRuntimeExe}" Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Left" Margin="{StaticResource MarginTop8}" Visibility="Collapsed" Click="BtnLocateRuntime_Click"/>
                     </StackPanel>
                 </Border>
 
@@ -49,10 +51,12 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="TxtGameExe" Grid.Column="0" FontFamily="Consolas" Margin="0,0,8,0"
                                      TextChanged="TxtGameExe_TextChanged"/>
-                            <Button Grid.Column="1" Content="{local:Loc Common_Browse}" Style="{StaticResource SecondaryButton}" Click="BtnBrowse_Click"/>
+                            <Button Grid.Column="1" Content="{local:Loc Common_Browse}" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Click="BtnBrowse_Click"/>
+                            <Button Grid.Column="2" Content="{local:Loc Wizard_SelectFolder}" Style="{StaticResource SecondaryButton}" Click="BtnBrowseFolder_Click"/>
                         </Grid>
                         <TextBlock x:Name="TxtGameValidation" TextWrapping="Wrap" Margin="{StaticResource MarginTop8}"/>
                     </StackPanel>

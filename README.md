@@ -44,23 +44,31 @@ This repository contains **no game content**. You must supply your own title fil
 
 ```mermaid
 flowchart LR
+    launcher["RedHex Launcher<br/>profiles, Pre-flight,<br/>Warm Shaders, Smoke A/B"]
+    loader["redhex-loader<br/>prepare, map, bind"]
     title["Title code<br/>native x86-64"]
     hle["redhex-hle<br/>console APIs"]
     gpu["* redhex-gpu<br/>D3D12.X on D3D12<br/>descriptors, copies, memory"]
     shader["* redhex-shader<br/>shader translation"]
+    cache[("shader and pipeline cache")]
     rhi["* redhex-rhi<br/>descriptor hooks, opt-in"]
     host["Host D3D12<br/>AMD driver"]
 
+    launcher -- "starts redhex.exe<br/>with its switches" --> loader
+    loader -- "starts" --> title
     title -- "imports" --> hle
     hle -- "D3D12.X calls" --> gpu
     gpu -- "commands" --> host
     gpu <-->|"shaders at pipeline creation"| shader
+    shader <--> cache
     rhi -. "patches renderer functions" .-> title
     rhi -- "notifies descriptor writes" --> gpu
 
     classDef changed stroke:#E8233F,stroke-width:3px
     class gpu,shader,rhi changed
 ```
+
+The [QA and A/B testing guide](docs/guides/qa-testing.md) shows the test workflow and the Smoke A/B session as diagrams.
 
 More in [docs/architecture.md](docs/architecture.md).
 
@@ -179,6 +187,8 @@ cargo xtask policy
 ```
 
 Run targeted GPU tests with `-- --test-threads=1` (see [AGENTS.md](AGENTS.md)). For benchmarks, follow [docs/measurement.md](docs/measurement.md): compare identical routes on a warm shader cache and report **Native FPS (FG OFF)** separately from **Displayed FPS (FG ON)** alongside p95/p99 frame times, peak VRAM, and peak Windows commit.
+
+To test a build yourself, follow [docs/guides/qa-testing.md](docs/guides/qa-testing.md): it walks through the automated gate, packaging a release for testing, the launcher's Pre-flight and Warm Shaders, an alternating A/B in the **Smoke** tab (including a diagnostics-build A/B), and a reproducible camera motion. Send results as a summary table like [the 2026-12-02 QA report](docs/reports/2026-12-02-qa-dynamic-chunk-xmem-spare.md); raw captures stay on your machine.
 
 ## Credits & license
 

@@ -1633,4 +1633,266 @@ Isso compila todos os pipelines que o runtime conhece (dezenas de milhares), nã
   <data name="Tools_WarmJobsHint" xml:space="preserve">
     <value>Mais processos compilam mais rápido, mas cada um usa cerca de 1,5-2 GB de RAM e um núcleo da CPU. Não abra o jogo durante o aquecimento.</value>
   </data>
+  <data name="Home_BrowseFolder" xml:space="preserve">
+    <value>Selecionar Pasta...</value>
+  </data>
+  <data name="Home_RuntimeExeLabel" xml:space="preserve">
+    <value>Executável do runtime:</value>
+  </data>
+  <data name="Home_LocateRuntimeExe" xml:space="preserve">
+    <value>Localizar redhex.exe...</value>
+  </data>
+  <data name="Home_RuntimeExeFilter" xml:space="preserve">
+    <value>Runtime RedHex (redhex.exe)|redhex.exe|Arquivos executáveis (*.exe)|*.exe</value>
+  </data>
+  <data name="Home_SelectRuntimeExeTitle" xml:space="preserve">
+    <value>Selecione o redhex.exe</value>
+  </data>
+  <data name="Home_SelectGameFolderTitle" xml:space="preserve">
+    <value>Selecione a pasta do jogo descompactado (contendo MicrosoftGame.Config)</value>
+  </data>
+  <data name="Home_GameFolderInvalid" xml:space="preserve">
+    <value>Nenhum MicrosoftGame.Config com um Executable válido foi encontrado na pasta selecionada.</value>
+  </data>
+  <data name="Home_QualityLabel" xml:space="preserve">
+    <value>Qualidade de texturas e memória</value>
+  </data>
+  <data name="Home_Qual_auto" xml:space="preserve">
+    <value>Automática (pela VRAM)</value>
+  </data>
+  <data name="Home_Qual_high" xml:space="preserve">
+    <value>Alta (16+ GB VRAM)</value>
+  </data>
+  <data name="Home_Qual_medium" xml:space="preserve">
+    <value>Média (12 GB VRAM)</value>
+  </data>
+  <data name="Home_Qual_low" xml:space="preserve">
+    <value>Baixa (8 GB VRAM)</value>
+  </data>
+  <data name="Home_ConsoleLabel" xml:space="preserve">
+    <value>Perfil de console</value>
+  </data>
+  <data name="Home_Con_auto" xml:space="preserve">
+    <value>Automático (Series S — recomendado)</value>
+  </data>
+  <data name="Home_Con_seriess" xml:space="preserve">
+    <value>Series S (1080p, FPS mais estável)</value>
+  </data>
+  <data name="Home_Con_seriesx" xml:space="preserve">
+    <value>Series X (4K, mais pesado)</value>
+  </data>
+  <data name="Home_FrameRateLabel" xml:space="preserve">
+    <value>Meta de taxa de quadros</value>
+  </data>
+  <data name="Home_Fr_locked30" xml:space="preserve">
+    <value>Travado em 30 (recomendado)</value>
+  </data>
+  <data name="Home_Fr_uncapped" xml:space="preserve">
+    <value>Destravado (instável)</value>
+  </data>
+  <data name="Home_UpscaleQualityLabel" xml:space="preserve">
+    <value>Qualidade do upscaler (Series X)</value>
+  </data>
+  <data name="Home_Uq_performance" xml:space="preserve">
+    <value>Desempenho</value>
+  </data>
+  <data name="Home_Uq_balanced" xml:space="preserve">
+    <value>Equilibrado</value>
+  </data>
+  <data name="Home_Uq_quality" xml:space="preserve">
+    <value>Qualidade</value>
+  </data>
+  <data name="Home_RayTracingLabel" xml:space="preserve">
+    <value>Ray tracing</value>
+  </data>
+  <data name="Home_Rt_off" xml:space="preserve">
+    <value>Desligado</value>
+  </data>
+  <data name="Home_Rt_software" xml:space="preserve">
+    <value>Software</value>
+  </data>
+  <data name="Home_WindowModeLabel" xml:space="preserve">
+    <value>Modo de janela</value>
+  </data>
+  <data name="Home_Win_borderless" xml:space="preserve">
+    <value>Sem bordas</value>
+  </data>
+  <data name="Home_Win_windowed" xml:space="preserve">
+    <value>Janela</value>
+  </data>
+  <data name="Home_UltrawideLabel" xml:space="preserve">
+    <value>Ultrawide (mod VI-Ultrawide)</value>
+  </data>
+  <data name="Home_Uw_auto" xml:space="preserve">
+    <value>Automático (preenche monitores &gt;16:9)</value>
+  </data>
+  <data name="Home_Uw_off" xml:space="preserve">
+    <value>Desligado</value>
+  </data>
+  <data name="Home_OverlayCheck" xml:space="preserve">
+    <value>Mostrar overlay de desempenho F3 ao iniciar</value>
+  </data>
+  <data name="Home_MouseCheck" xml:space="preserve">
+    <value>Ativar mouse e teclado no PC (REDHEX_KBM_PC=1)</value>
+  </data>
+  <data name="Home_PerformanceCheck" xml:space="preserve">
+    <value>Modo desempenho (texturas e buffers menores; desativa FSR/FG no Series X)</value>
+  </data>
+  <data name="Home_PrecompileCheck" xml:space="preserve">
+    <value>Pré-compilar shaders antes de jogar</value>
+  </data>
+  <data name="Home_TierPrefix" xml:space="preserve">
+    <value>Este PC: {0}</value>
+  </data>
+  <data name="Home_AlreadyRunningAsk" xml:space="preserve">
+    <value>O jogo já está em execução (pode ainda estar iniciando ou travado sem janela).
+
+Deseja encerrar e iniciar novamente?</value>
+  </data>
+  <data name="Home_AlreadyRunningFailed" xml:space="preserve">
+    <value>O processo anterior do jogo não foi encerrado. Feche-o pelo Gerenciador de Tarefas e tente novamente.</value>
+  </data>
+  <data name="Home_CopyOldSavesAsk" xml:space="preserve">
+    <value>Nenhum save foi encontrado em {0} ainda.
+
+Copiar seus saves existentes de:
+{1}\data?</value>
+  </data>
+  <data name="Home_PrepRunning" xml:space="preserve">
+    <value>Preparando shaders (traduzindo e aquecendo)...</value>
+  </data>
+  <data name="Home_PrepWarnContinuing" xml:space="preserve">
+    <value>A pré-compilação de shaders saiu com código {0}. Iniciando o jogo mesmo assim.</value>
+  </data>
+  <data name="Home_UwFallback" xml:space="preserve">
+    <value>Não foi possível configurar o mod VI-Ultrawide (offline ou falha de hash); usando o tamanho padrão do perfil.</value>
+  </data>
+  <data name="Settings_ExtraSwitchesTitle" xml:space="preserve">
+    <value>Variáveis Avançadas e Ambiente Efetivo</value>
+  </data>
+  <data name="Settings_ExtraSwitchesLabel" xml:space="preserve">
+    <value>Variáveis extras (CHAVE=valor separadas por ';')</value>
+  </data>
+  <data name="Settings_ExtraSwitchesHint" xml:space="preserve">
+    <value>Aceita pares REDHEX_*, MIMALLOC_* e RUST_LOG (ex.: REDHEX_LOG=debug;RUST_LOG=info). Aplicadas por último e salvas automaticamente.</value>
+  </data>
+  <data name="Settings_ExtraSwitchesInvalid" xml:space="preserve">
+    <value>Entradas inválidas ignoradas (devem começar com REDHEX_ ou MIMALLOC_, ou ser RUST_LOG): {0}</value>
+  </data>
+  <data name="Settings_EffectivePreviewToggle" xml:space="preserve">
+    <value>Visualizar comando exato e variáveis de lançamento</value>
+  </data>
+  <data name="Settings_ApplyAndSaveHint" xml:space="preserve">
+    <value>Qualquer alteração abaixo ativa os ajustes e salva automaticamente.</value>
+  </data>
+  <data name="Tools_WarmStepTranslate" xml:space="preserve">
+    <value>[1/2] Traduzindo shaders (shaders.rpf + executável)...</value>
+  </data>
+  <data name="Tools_WarmTranslateWarn" xml:space="preserve">
+    <value>[AVISO] Tradução de shaders saiu com código {0}; continuando para aquecimento de pipelines...</value>
+  </data>
+  <data name="Tools_ResetShaders" xml:space="preserve">
+    <value>Corrigir / Resetar Shaders</value>
+  </data>
+  <data name="Tools_ResetShadersConfirm" xml:space="preserve">
+    <value>Mover o cache de shaders atual para que o RedHex o reconstrua no próximo aquecimento ou jogo?
+
+Apenas o backup mais recente é mantido.</value>
+  </data>
+  <data name="Tools_ResetShadersRunning" xml:space="preserve">
+    <value>Feche o jogo antes de resetar o cache de shaders.</value>
+  </data>
+  <data name="Tools_ResetShadersNoCache" xml:space="preserve">
+    <value>Ainda não existe pasta de cache de shaders para resetar. Execute Aquecer Shaders primeiro.</value>
+  </data>
+  <data name="Tools_ResetShadersDone" xml:space="preserve">
+    <value>Cache de shaders movido para {0}. Execute Aquecer Shaders em seguida.</value>
+  </data>
+  <data name="Tools_ImportSave" xml:space="preserve">
+    <value>Importar Save (.zip)...</value>
+  </data>
+  <data name="Tools_ImportSaveFilter" xml:space="preserve">
+    <value>Arquivo de save (*.zip)|*.zip</value>
+  </data>
+  <data name="Tools_ImportSaveDialogTitle" xml:space="preserve">
+    <value>Escolha um zip de save (SARCxxxx~...zip)</value>
+  </data>
+  <data name="Tools_ImportSaveNeedGame" xml:space="preserve">
+    <value>Selecione a pasta do jogo primeiro (MicrosoftGame.Config é necessário para localizar o slot de save).</value>
+  </data>
+  <data name="Tools_ImportSaveNoSlots" xml:space="preserve">
+    <value>Nenhum slot de save encontrado nesse zip (esperado pastas SARC...~ ou Player~). Nada foi importado.</value>
+  </data>
+  <data name="Tools_ImportSaveDone" xml:space="preserve">
+    <value>{0} pasta(s) de save importada(s).</value>
+  </data>
+  <data name="Tools_ImportSaveDoneWithStorage" xml:space="preserve">
+    <value>{0} pasta(s) de save e storage importados.</value>
+  </data>
+  <data name="Tools_ImportSaveBackupNote" xml:space="preserve">
+    <value>Save anterior movido para: {0}</value>
+  </data>
+  <data name="Tools_ImportSaveFailed" xml:space="preserve">
+    <value>Falha ao importar save: {0}</value>
+  </data>
+  <data name="Tools_UpdateNone" xml:space="preserve">
+    <value>Nenhum release publicado no Codeberg ainda.</value>
+  </data>
+  <data name="Tools_UpdateUnknownLocal" xml:space="preserve">
+    <value>Último release é {0}. Sua versão local é desconhecida (sem version.txt). Abrir a página de download?</value>
+  </data>
+  <data name="Tools_UpdateNewer" xml:space="preserve">
+    <value>Nova versão {0} disponível (você tem {1}). Abrir a página de download?</value>
+  </data>
+  <data name="Tools_UpdateLatest" xml:space="preserve">
+    <value>Você já está na versão mais recente ({0}).</value>
+  </data>
+  <data name="Tools_UpdateDifferent" xml:space="preserve">
+    <value>Último release é {0}; você tem {1}.</value>
+  </data>
+  <data name="Tools_UpdateFailed" xml:space="preserve">
+    <value>Não foi possível verificar atualizações: {0}</value>
+  </data>
+  <data name="Wizard_SelectFolder" xml:space="preserve">
+    <value>Selecionar Pasta...</value>
+  </data>
+  <data name="Home_SkipPrecompile" xml:space="preserve">
+    <value>Pular e Jogar</value>
+  </data>
+  <data name="Home_PrepSkipped" xml:space="preserve">
+    <value>Pré-compilação pulada; iniciando o jogo...</value>
+  </data>
+  <data name="Home_PrepTranslating" xml:space="preserve">
+    <value>Preparando shaders: {0} traduzidos ({1:0}s)...</value>
+  </data>
+  <data name="Home_PrepWarming" xml:space="preserve">
+    <value>Compilando pipelines: {0}/{1} ({2:0}%)...</value>
+  </data>
+  <data name="Tools_WarmTranslating" xml:space="preserve">
+    <value>Traduzindo shaders: {0} em cache ({1:0}s)...</value>
+  </data>
+  <data name="Settings_TestVarsTitle" xml:space="preserve">
+    <value>Variáveis de Teste (ativáveis)</value>
+  </data>
+  <data name="Settings_TestVarsHint" xml:space="preserve">
+    <value>Adicione variáveis REDHEX_*, MIMALLOC_* ou RUST_LOG e ligue/desligue durante os testes sem precisar apagar. Salvo automaticamente.</value>
+  </data>
+  <data name="Settings_TestVarKeyLabel" xml:space="preserve">
+    <value>Nome da variável</value>
+  </data>
+  <data name="Settings_TestVarValueLabel" xml:space="preserve">
+    <value>Valor</value>
+  </data>
+  <data name="Settings_TestVarAdd" xml:space="preserve">
+    <value>Adicionar</value>
+  </data>
+  <data name="Settings_TestVarRemove" xml:space="preserve">
+    <value>Remover</value>
+  </data>
+  <data name="Settings_TestVarInvalidKey" xml:space="preserve">
+    <value>O nome da variável deve começar com REDHEX_ ou MIMALLOC_ (ou ser RUST_LOG).</value>
+  </data>
+  <data name="Smoke_ExtraVarsLabel" xml:space="preserve">
+    <value>Variáveis de teste (CHAVE=valor;...)</value>
+  </data>
 </root>

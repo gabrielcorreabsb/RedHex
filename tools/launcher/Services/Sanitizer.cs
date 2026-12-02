@@ -113,7 +113,7 @@ public sealed class LocalZipReportSink : IReportSink
         BugReportInput input)
     {
         var stats = new RedactionStats();
-        var logPath = Path.Combine(rootDir, "logs", "last_run.log");
+        var logPath = ProcessRunner.LatestRunLogPath(rootDir) ?? Path.Combine(rootDir, "logs", "last_run.log");
         string rawLog = ReadLogTailAndErrors(logPath, 250);
         string cleanLog = Sanitizer.Clean(rawLog, stats);
 

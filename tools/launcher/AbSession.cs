@@ -19,6 +19,7 @@ public sealed class AbSession
     private readonly Action<string> _status;
     private readonly Action<int, int, string> _countdown;
     private readonly Action<string> _log;
+    private readonly HardwareReport? _hw;
 
     public string SessionFolder { get; }
     public IReadOnlyList<ConfigSummary> Summaries { get; private set; } = Array.Empty<ConfigSummary>();
@@ -33,13 +34,15 @@ public sealed class AbSession
         RunHardware hardware,
         Action<string> status,
         Action<int, int, string> countdown,
-        Action<string> log)
+        Action<string> log,
+        HardwareReport? hwReport = null)
     {
         _rootDir = rootDir;
         _gameExe = gameExe;
         _status = status;
         _countdown = countdown;
         _log = log;
+        _hw = hwReport;
         Hardware = hardware;
 
         // One folder per session, so a report and its run cards travel together.
@@ -98,7 +101,19 @@ public sealed class AbSession
             var presentMonCsv = Path.Combine(folder, "presentmon.csv");
 
             var gameDir = Path.GetDirectoryName(_gameExe) ?? "";
-            var env = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, config.Prefs, config.Custom);
+            string consoleMode;
+            Dictionary<string, string> env;
+            if (_hw != null)
+            {
+                var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, config.Prefs, config.Custom, _hw, allowResolutionMod: false);
+                consoleMode = plan.Console;
+                env = plan.Env;
+            }
+            else
+            {
+                consoleMode = config.Prefs.Console == "series-x" ? "series-x" : "series-s";
+                env = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, config.Prefs, config.Custom);
+            }
             env["REDHEX_LOG_FILE"] = logFile;
             env["REDHEX_FRAME_TIMES_FILE"] = frameTimesFile;
 
@@ -116,7 +131,7 @@ public sealed class AbSession
                 LauncherVersion: RunCardWriter.LauncherVersion(),
                 Profile: config.Prefs.Profile,
                 Tier: config.Label,
-                Console: RunCardWriter.ConsoleMode,
+                Console: consoleMode,
                 FrameGen: config.FrameGen,
                 Configuration: configuration,
                 EffectiveEnvDiff: RunCardWriter.Diff(baseEnv, env),
@@ -153,7 +168,7 @@ public sealed class AbSession
             using var sampler = new RunPeakSampler();
             try
             {
-                runtime = ProcessRunner.StartRuntime(_rootDir, _gameExe, env, showConsole: true);
+                runtime = ProcessRunner.StartRuntime(_rootDir, _gameExe, env, showConsole: true, consoleMode);
 
                 await DriveRouteAsync(started, totalSeconds, phases, ct);
 

@@ -20,10 +20,7 @@ public partial class WizardWindow : Window
         _rootDir = rootDir;
         _hw = hw;
 
-        var rt = ConfigStore.ValidateRuntimeFolder(rootDir);
-        _runtimeOk = rt.Ok;
-        TxtRuntimeStatus.Text = rt.Ok ? Strings.Get("Wizard_StatusOk", rt.Detail) : $"{rt.Title}\n{rt.Detail}";
-        TxtRuntimeStatus.Foreground = (Brush)FindResource(rt.Ok ? "StatusOk" : "StatusError");
+        RefreshRuntimeValidation();
 
         TxtHwHeadline.Text = hw.BannerHeadline;
         TxtHwDetail.Text = hw.BannerDetail;
@@ -39,15 +36,45 @@ public partial class WizardWindow : Window
             BtnExternalFork.Visibility = Visibility.Visible;
         }
 
-        TxtGameExe.Text = currentGameExe;
+        TxtGameExe.Text = string.IsNullOrWhiteSpace(currentGameExe)
+            ? ConfigStore.AutoDetectGameExe(rootDir)
+            : currentGameExe;
         ValidateGame();
+    }
+
+    private void RefreshRuntimeValidation()
+    {
+        var rt = ConfigStore.ValidateRuntimeFolder(_rootDir);
+        _runtimeOk = rt.Ok;
+        TxtRuntimeStatus.Text = rt.Ok
+            ? Strings.Get("Wizard_StatusOk", ProcessRunner.RuntimeExePath(_rootDir))
+            : $"{rt.Title}\n{rt.Detail}";
+        TxtRuntimeStatus.Foreground = (Brush)FindResource(rt.Ok ? "StatusOk" : "StatusError");
+        BtnLocateRuntime.Visibility = rt.Ok ? Visibility.Collapsed : Visibility.Visible;
+        BtnFinish.IsEnabled = _runtimeOk && _gameOk;
+    }
+
+    private void BtnLocateRuntime_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = Strings.Get("Home_SelectRuntimeExeTitle"),
+            Filter = Strings.Get("Home_RuntimeExeFilter")
+        };
+        if (dlg.ShowDialog(this) == true)
+        {
+            ConfigStore.WriteRuntimeExeOverride(_rootDir, dlg.FileName);
+            RefreshRuntimeValidation();
+            ValidateGame();
+        }
     }
 
     private void TxtGameExe_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => ValidateGame();
 
     private void ValidateGame()
     {
-        var res = ConfigStore.ValidateGameExe(TxtGameExe.Text, _rootDir);
+        var resolved = ConfigStore.ResolveGameExeInput(TxtGameExe.Text);
+        var res = ConfigStore.ValidateGameExe(resolved, _rootDir);
         _gameOk = res.Ok;
         TxtGameValidation.Text = res.Ok ? Strings.Get("Wizard_StatusOk", res.Detail) : $"{res.Title}\n{res.Detail}";
         TxtGameValidation.Foreground = (Brush)FindResource(res.Ok ? "StatusOk" : "StatusError");
@@ -65,6 +92,22 @@ public partial class WizardWindow : Window
             TxtGameExe.Text = dlg.FileName;
     }
 
+    private void BtnBrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = Strings.Get("Home_SelectGameFolderTitle")
+        };
+        if (dlg.ShowDialog(this) == true)
+        {
+            var info = ConfigStore.ReadTitleInfo(dlg.FolderName);
+            if (info != null && System.IO.File.Exists(info.ExeFullPath))
+                TxtGameExe.Text = info.ExeFullPath;
+            else
+                MessageBox.Show(this, Strings.Get("Home_GameFolderInvalid"), "RedHex", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void BtnExternalFork_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(_hw.ExternalLinkUrl))
@@ -73,7 +116,7 @@ public partial class WizardWindow : Window
 
     private void BtnFinish_Click(object sender, RoutedEventArgs e)
     {
-        SelectedGameExe = TxtGameExe.Text.Trim();
+        SelectedGameExe = ConfigStore.ResolveGameExeInput(TxtGameExe.Text);
         ConfigStore.WriteConfigBat(_rootDir, SelectedGameExe);
         DialogResult = true;
         Close();

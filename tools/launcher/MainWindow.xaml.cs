@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -14,8 +15,10 @@ public partial class MainWindow : Window
     private readonly HardwareReport _hw;
     private readonly WaveInfo _wave;
     private readonly ReleaseManifestInfo _manifest;
-    private readonly CustomOverrides _custom = new();
+    private CustomOverrides _custom = new();
+    private readonly ObservableCollection<TestVariable> _testVars = new();
     private CancellationTokenSource? _warmCts;
+    private CancellationTokenSource? _launchPrepCts;
     private string _initialLanguage = "auto";
     private string? _hoveredSettingKey;
     private bool _loadingUi = true;
@@ -163,24 +166,49 @@ public partial class MainWindow : Window
 
     private void LoadSavedState()
     {
-        var (_, gameExe) = ConfigStore.ReadConfigBat(_rootDir);
-        TxtHomeGameExe.Text = gameExe;
+        TxtHomeGameExe.Text = ConfigStore.AutoDetectGameExe(_rootDir);
+        TxtRuntimeExePath.Text = ProcessRunner.RuntimeExePath(_rootDir);
 
         var prefs = ConfigStore.ReadPrefs(_rootDir, _hw);
         int idx = Array.FindIndex(EnvCatalog.Profiles, p => p.Key.Equals(prefs.Profile, StringComparison.OrdinalIgnoreCase));
         CmbProfile.SelectedIndex = idx >= 0 ? idx : 0;
-        ChkFrameGen.IsChecked = prefs.FrameGen;
-        ChkSkipIntro.IsChecked = prefs.SkipIntro;
+        SelectComboByTag(CmbQuality, prefs.Quality);
+        SelectComboByTag(CmbConsole, prefs.Console);
         SelectComboByTag(CmbResolution, prefs.Resolution);
+        SelectComboByTag(CmbUltrawide, prefs.Ultrawide);
         SelectComboByTag(CmbUpscaler, prefs.Upscaler);
+        SelectComboByTag(CmbUpscaleQuality, prefs.UpscaleQuality);
         SelectComboByTag(CmbFgMode, prefs.FgMode);
+        SelectComboByTag(CmbFrameRate, prefs.FrameRate);
+        SelectComboByTag(CmbRayTracing, prefs.RayTracing);
+        SelectComboByTag(CmbWindowMode, prefs.WindowMode);
+        ChkFrameGen.IsChecked = prefs.FrameGen;
+        ChkOverlayStart.IsChecked = prefs.OverlayAtStart;
+        ChkMouseKeyboard.IsChecked = prefs.MouseKeyboard;
+        ChkPerformanceMode.IsChecked = prefs.PerformanceMode;
+        ChkPrecompile.IsChecked = prefs.PrecompileBeforeLaunch;
+        ChkSkipIntro.IsChecked = prefs.SkipIntro;
+        TxtExtraSwitches.Text = prefs.ExtraSwitches;
         FillWarmJobs(prefs.WarmJobs);
         _initialLanguage = ConfigStore.NormalizeLanguage(prefs.Language);
         SelectComboByTag(CmbLanguage, _initialLanguage);
         PanelLanguageRestart.Visibility = Visibility.Collapsed;
+
+        _custom = ConfigStore.ReadCustomOverrides(_rootDir);
+        if (_custom.Customized)
+            ApplyCustomToControls(_custom, customized: true);
+        else
+            SyncCustomControlsToProfile(prefs, customized: false);
+
+        _testVars.Clear();
+        foreach (var tv in ConfigStore.ReadTestVariables(_rootDir))
+            _testVars.Add(tv);
+        ListTestVars.ItemsSource = _testVars;
+
         UpdateProfileBlurb();
         ValidateHomeState();
         RefreshCustomDiffIndicators();
+        RefreshEffectiveEnvPreview();
     }
 
     private LauncherPrefs CurrentPrefs()
@@ -195,7 +223,19 @@ public partial class MainWindow : Window
             Resolution: ComboValue(CmbResolution, "auto"),
             Upscaler: ComboValue(CmbUpscaler, "auto"),
             FgMode: ComboValue(CmbFgMode, "auto"),
-            WarmJobs: SelectedWarmJobs()
+            WarmJobs: SelectedWarmJobs(),
+            Quality: ComboValue(CmbQuality, "auto"),
+            Console: ComboValue(CmbConsole, "auto"),
+            FrameRate: ComboValue(CmbFrameRate, "locked30"),
+            UpscaleQuality: ComboValue(CmbUpscaleQuality, "performance"),
+            RayTracing: ComboValue(CmbRayTracing, "off"),
+            WindowMode: ComboValue(CmbWindowMode, "borderless"),
+            Ultrawide: ComboValue(CmbUltrawide, "auto"),
+            OverlayAtStart: ChkOverlayStart.IsChecked == true,
+            MouseKeyboard: ChkMouseKeyboard.IsChecked == true,
+            PerformanceMode: ChkPerformanceMode.IsChecked == true,
+            PrecompileBeforeLaunch: ChkPrecompile.IsChecked == true,
+            ExtraSwitches: TxtExtraSwitches.Text.Trim()
         );
     }
 
@@ -237,8 +277,10 @@ public partial class MainWindow : Window
 
     private void ValidateHomeState()
     {
+        TxtRuntimeExePath.Text = ProcessRunner.RuntimeExePath(_rootDir);
         var rt = ConfigStore.ValidateRuntimeFolder(_rootDir);
-        var exe = ConfigStore.ValidateGameExe(TxtHomeGameExe.Text, _rootDir);
+        var resolvedGameExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var exe = ConfigStore.ValidateGameExe(resolvedGameExe, _rootDir);
 
         if (!rt.Ok)
         {
@@ -288,6 +330,12 @@ public partial class MainWindow : Window
         TxtSummaryFg.Foreground = (Brush)FindResource(fg ? "StatusOk" : "TextMuted");
         ChipSummaryFg.Background = (Brush)FindResource(fg ? "StatusOkBg" : "BgControl");
         ChipSummaryFg.BorderBrush = (Brush)FindResource(fg ? "StatusOkBorder" : "BorderBrush");
+
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
+        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, CurrentPrefs(), CurrentCustom(), _hw, testVariables: _testVars);
+        TxtTierSummary.Text = Strings.Get("Home_TierPrefix", plan.Summary);
+        RefreshEffectiveEnvPreview();
 
         var report = PanelPreflight.Report;
         if (report == null)
@@ -443,6 +491,43 @@ public partial class MainWindow : Window
         }
     }
 
+    private void BtnHomeBrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = Strings.Get("Home_SelectGameFolderTitle")
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        var info = ConfigStore.ReadTitleInfo(dlg.FolderName);
+        if (info != null && File.Exists(info.ExeFullPath))
+        {
+            TxtHomeGameExe.Text = info.ExeFullPath;
+            var res = ConfigStore.ValidateGameExe(info.ExeFullPath, _rootDir);
+            if (res.Ok) ConfigStore.WriteConfigBat(_rootDir, info.ExeFullPath);
+            ValidateHomeState();
+        }
+        else
+        {
+            MessageBox.Show(this, Strings.Get("Home_GameFolderInvalid"), "RedHex",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void BtnBrowseRuntimeExe_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = Strings.Get("Home_SelectRuntimeExeTitle"),
+            Filter = Strings.Get("Home_RuntimeExeFilter"),
+            InitialDirectory = Directory.Exists(_rootDir) ? _rootDir : ""
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        ConfigStore.WriteRuntimeExeOverride(_rootDir, dlg.FileName);
+        TxtRuntimeExePath.Text = ProcessRunner.RuntimeExePath(_rootDir);
+        PanelPreflight.Refresh(_rootDir, _hw);
+        ValidateHomeState();
+    }
+
     private void TxtHomeGameExe_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (!_loadingUi) ValidateHomeState();
@@ -451,6 +536,8 @@ public partial class MainWindow : Window
     private void CmbProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateProfileBlurb();
+        if (!_loadingUi && _custom.Customized == false)
+            SyncCustomControlsToProfile(CurrentPrefs(), customized: false);
         UpdateHomeSummary();
         SavePrefsQuietly();
         if (!_loadingUi)
@@ -494,20 +581,111 @@ public partial class MainWindow : Window
 
     private void PrefsControl_Changed(object sender, RoutedEventArgs e)
     {
+        if (_loadingUi) return;
         UpdateHomeSummary();
         SavePrefsQuietly();
+    }
+
+    private void CustomEnable_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingUi) return;
+        SaveCustomQuietly();
+        RefreshCustomDiffIndicators();
+        RefreshEffectiveEnvPreview();
     }
 
     private void Custom_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingUi) return;
+        if (ChkCustomEnable.IsChecked != true)
+        {
+            _loadingUi = true;
+            try { ChkCustomEnable.IsChecked = true; }
+            finally { _loadingUi = false; }
+        }
+        SaveCustomQuietly();
         RefreshCustomDiffIndicators();
+        RefreshEffectiveEnvPreview();
     }
 
     private void Custom_ComboChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingUi) return;
+        if (ChkCustomEnable.IsChecked != true)
+        {
+            _loadingUi = true;
+            try { ChkCustomEnable.IsChecked = true; }
+            finally { _loadingUi = false; }
+        }
+        SaveCustomQuietly();
         RefreshCustomDiffIndicators();
+        RefreshEffectiveEnvPreview();
+    }
+
+    private void ExtraSwitches_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingUi) return;
+        SavePrefsQuietly();
+        RefreshEffectiveEnvPreview();
+    }
+
+    private void SaveCustomQuietly()
+    {
+        if (_loadingUi) return;
+        try { ConfigStore.WriteCustomOverrides(_rootDir, CurrentCustom()); } catch { }
+    }
+
+    private void SaveTestVarsQuietly()
+    {
+        if (_loadingUi) return;
+        try { ConfigStore.WriteTestVariables(_rootDir, _testVars); } catch { }
+    }
+
+    private void BtnAddTestVar_Click(object sender, RoutedEventArgs e)
+    {
+        var key = TxtNewTestVarKey.Text.Trim();
+        var value = TxtNewTestVarValue.Text.Trim();
+        if (!EnvCatalog.IsValidTestVariableKey(key))
+        {
+            TxtTestVarError.Text = Strings.Get("Settings_TestVarInvalidKey");
+            TxtTestVarError.Visibility = Visibility.Visible;
+            return;
+        }
+        TxtTestVarError.Visibility = Visibility.Collapsed;
+
+        var existing = _testVars.FirstOrDefault(v => string.Equals(v.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            existing.Value = value;
+            existing.Enabled = true;
+            ListTestVars.Items.Refresh();
+        }
+        else
+        {
+            _testVars.Add(new TestVariable { Enabled = true, Key = key, Value = value });
+        }
+
+        TxtNewTestVarKey.Text = "";
+        TxtNewTestVarValue.Text = "";
+        SaveTestVarsQuietly();
+        UpdateHomeSummary();
+    }
+
+    private void TestVar_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingUi) return;
+        SaveTestVarsQuietly();
+        UpdateHomeSummary();
+    }
+
+    private void BtnRemoveTestVar_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement el && el.Tag is TestVariable tv)
+        {
+            _testVars.Remove(tv);
+            SaveTestVarsQuietly();
+            UpdateHomeSummary();
+        }
     }
 
     private void CmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -556,8 +734,27 @@ public partial class MainWindow : Window
 
     private async void BtnLaunch_Click(object sender, RoutedEventArgs e)
     {
+        if (ProcessRunner.IsRuntimeRunning())
+        {
+            var killAsk = MessageBox.Show(
+                this,
+                Strings.Get("Home_AlreadyRunningAsk"),
+                "RedHex",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (killAsk != MessageBoxResult.Yes) return;
+
+            if (!ProcessRunner.TryKillRunningRuntime(TimeSpan.FromSeconds(10)))
+            {
+                MessageBox.Show(this, Strings.Get("Home_AlreadyRunningFailed"), "RedHex",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+
         var rt = ConfigStore.ValidateRuntimeFolder(_rootDir);
-        var exe = ConfigStore.ValidateGameExe(TxtHomeGameExe.Text, _rootDir);
+        var resolvedGameExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var exe = ConfigStore.ValidateGameExe(resolvedGameExe, _rootDir);
 
         // A launch is a measurement: re-read the machine rather than trust the last paint.
         PanelPreflight.Refresh(_rootDir, _hw);
@@ -568,16 +765,111 @@ public partial class MainWindow : Window
             return;
         }
 
-        var gameExe = Path.GetFullPath(TxtHomeGameExe.Text.Trim().Trim('"'));
+        var gameExe = Path.GetFullPath(resolvedGameExe);
         var gameDir = Path.GetDirectoryName(gameExe) ?? "";
+        var gameExeName = Path.GetFileName(gameExe);
         var prefs = CurrentPrefs();
 
         ConfigStore.WriteConfigBat(_rootDir, gameExe);
         ConfigStore.WritePrefs(_rootDir, prefs);
         var custom = CurrentCustom();
-        var env = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, prefs, custom);
+        ConfigStore.WriteCustomOverrides(_rootDir, custom);
+
+        var titleInfo = ConfigStore.ReadTitleInfo(gameDir);
+        if (titleInfo != null && !string.IsNullOrEmpty(titleInfo.TitleId))
+        {
+            var oldSavesRoot = SaveImportService.FindOldSavesSource(_rootDir, titleInfo.TitleId);
+            if (oldSavesRoot != null)
+            {
+                var copyAsk = MessageBox.Show(
+                    this,
+                    Strings.Get("Home_CopyOldSavesAsk", StoragePaths.DataDir(_rootDir), oldSavesRoot),
+                    "RedHex",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (copyAsk == MessageBoxResult.Yes)
+                    SaveImportService.CopyOldSaves(oldSavesRoot, _rootDir, titleInfo.TitleId);
+            }
+        }
 
         BtnLaunch.IsEnabled = false;
+        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, prefs, custom, _hw, testVariables: _testVars);
+        if (plan.NeedsResolutionMod && !string.IsNullOrEmpty(plan.ResolutionModSize))
+        {
+            bool modOk = await ResolutionModService.EnsureResolutionModAsync(_rootDir, plan.ResolutionModSize);
+            if (!modOk)
+            {
+                plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, prefs, custom, _hw, allowResolutionMod: false, testVariables: _testVars);
+                TxtLaunchStatus.Text = Strings.Get("Home_UwFallback");
+                TxtLaunchStatus.Foreground = (Brush)FindResource("StatusWarn");
+            }
+        }
+
+        var env = plan.Env;
+        if (prefs.PrecompileBeforeLaunch)
+        {
+            TxtLaunchStatus.Text = Strings.Get("Home_PrepRunning");
+            TxtLaunchStatus.Foreground = (Brush)FindResource("Accent");
+            _launchPrepCts = new CancellationTokenSource();
+            BtnSkipPrecompile.Visibility = Visibility.Visible;
+            var prepTracker = new WarmProgressTracker();
+            int warmJobs = SelectedWarmJobs();
+            try
+            {
+                int prepCode = await ProcessRunner.RunWarmShadersAsync(
+                    _rootDir,
+                    gameDir,
+                    line =>
+                    {
+                        var st = prepTracker.ParseLine(line);
+                        Dispatcher.Invoke(() =>
+                        {
+                            if (!string.IsNullOrEmpty(st.Fingerprint) && st.ToMake > 0)
+                                TxtLaunchStatus.Text = Strings.Get("Home_PrepWarming", st.ProcessedThisRun, st.ToMake, st.Percent);
+                            else if (st.TranslatedShaders > 0)
+                                TxtLaunchStatus.Text = Strings.Get("Home_PrepTranslating", st.TranslatedShaders, st.TranslateSeconds);
+                        });
+                    },
+                    _launchPrepCts.Token,
+                    all: false,
+                    jobs: warmJobs,
+                    envBlock: env,
+                    gameExeName: gameExeName);
+
+                if (prepCode == 0)
+                {
+                    var sha = ConfigStore.ComputeSha256(ProcessRunner.RuntimeExePath(_rootDir));
+                    if (sha.Length == 64)
+                    {
+                        ShaderCache.Record(_rootDir, sha, warmJobs);
+                        InitWarmProgress();
+                        PanelPreflight.Refresh(_rootDir, _hw);
+                    }
+                }
+                else
+                {
+                    TxtLaunchStatus.Text = Strings.Get("Home_PrepWarnContinuing", prepCode);
+                    TxtLaunchStatus.Foreground = (Brush)FindResource("StatusWarn");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                TxtLaunchStatus.Text = Strings.Get("Home_PrepSkipped");
+                TxtLaunchStatus.Foreground = (Brush)FindResource("StatusWarn");
+            }
+            catch (Exception ex)
+            {
+                TxtLaunchStatus.Text = Strings.Get("Home_PrepWarnContinuing", ex.Message);
+                TxtLaunchStatus.Foreground = (Brush)FindResource("StatusWarn");
+            }
+            finally
+            {
+                BtnSkipPrecompile.Visibility = Visibility.Collapsed;
+                _launchPrepCts?.Dispose();
+                _launchPrepCts = null;
+            }
+        }
+
         TxtLaunchStatus.Text = Strings.Get("Home_Launching", ProcessRunner.RuntimeExeName(_rootDir));
         TxtLaunchStatus.Foreground = (Brush)FindResource("Accent");
 
@@ -592,12 +884,13 @@ public partial class MainWindow : Window
         // The card's own captures are where the per-run measurements land.
         env["REDHEX_LOG_FILE"] = logFile;
         env["REDHEX_FRAME_TIMES_FILE"] = frameTimesFile;
+        WriteSettingsDump(_rootDir, _hw, plan);
 
         var baseEnv = EnvCatalog.BaseEnv(_rootDir, gameDir, prefs);
         EnvCatalog.ApplyProfile(baseEnv, prefs);
         EnvCatalog.ReassertInvariants(baseEnv);
 
-        var userOverrides = custom.Customized
+        var userOverrides = (custom.Customized || !string.IsNullOrWhiteSpace(prefs.ExtraSwitches) || _testVars.Any(v => v.Enabled))
             ? RunCardWriter.Diff(baseEnv, env)
             : new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -610,7 +903,7 @@ public partial class MainWindow : Window
             LauncherVersion: RunCardWriter.LauncherVersion(),
             Profile: prefs.Profile,
             Tier: HardwareDetector.VramTier(_hw.VramGb),
-            Console: RunCardWriter.ConsoleMode,
+            Console: plan.Console,
             FrameGen: prefs.FrameGen,
             Configuration: RunConfiguration.A,
             EffectiveEnvDiff: RunCardWriter.Diff(baseEnv, env),
@@ -642,7 +935,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var proc = ProcessRunner.StartRuntime(_rootDir, gameExe, env, ChkShowConsole.IsChecked == true);
+            var proc = ProcessRunner.StartRuntime(_rootDir, gameExe, env, ChkShowConsole.IsChecked == true, plan.Console);
             TxtLaunchStatus.Text = Strings.Get("Home_RunningStatus", proc.Id, runId);
             TxtLaunchStatus.Foreground = (Brush)FindResource("StatusOk");
 
@@ -664,7 +957,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                var human = ProcessRunner.TranslateExitError(code, _rootDir);
+                var human = ProcessRunner.TranslateExitError(code, _rootDir, logFile);
                 TxtLaunchStatus.Text = human + note;
                 TxtLaunchStatus.Foreground = (Brush)FindResource("StatusError");
             }
@@ -679,6 +972,28 @@ public partial class MainWindow : Window
             ValidateHomeState();
         }
     }
+
+    private static void WriteSettingsDump(string rootDir, HardwareReport hw, LaunchPlan plan)
+    {
+        try
+        {
+            var logsDir = Path.Combine(rootDir, "logs");
+            Directory.CreateDirectory(logsDir);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var lines = new List<string>
+            {
+                $"{hw.CpuName} | {hw.LogicalCores} threads | {hw.RamGb:0.#} GB RAM | {hw.PrimaryGpu} {hw.GpuGen} {hw.VramGb:0.#} GB | driver {hw.GpuDriver}",
+                plan.Summary,
+                $"console={plan.Console}"
+            };
+            foreach (var kv in plan.Env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                lines.Add($"{kv.Key}={kv.Value}");
+            File.WriteAllLines(Path.Combine(logsDir, $"settings-{stamp}.txt"), lines, new System.Text.UTF8Encoding(false));
+        }
+        catch { }
+    }
+
+    private void BtnSkipPrecompile_Click(object sender, RoutedEventArgs e) => _launchPrepCts?.Cancel();
 
     private void BtnQuickWarm_Click(object sender, RoutedEventArgs e)
     {
@@ -778,7 +1093,10 @@ public partial class MainWindow : Window
 
         try
         {
-            var gameDir = Path.GetDirectoryName(Path.GetFullPath(TxtHomeGameExe.Text.Trim())) ?? "";
+            var resolvedGameExe = Path.GetFullPath(ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text));
+            var gameDir = Path.GetDirectoryName(resolvedGameExe) ?? "";
+            var gameExeName = Path.GetFileName(resolvedGameExe);
+            var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, CurrentPrefs(), CurrentCustom(), _hw, testVariables: _testVars);
             int code = await ProcessRunner.RunWarmShadersAsync(_rootDir, gameDir, line =>
             {
                 var state = tracker.ParseLine(line);
@@ -788,7 +1106,7 @@ public partial class MainWindow : Window
                     TxtWarmOutput.ScrollToEnd();
                     UpdateWarmProgressUi(state);
                 });
-            }, _warmCts.Token, all, jobs);
+            }, _warmCts.Token, all, jobs, plan.Env, gameExeName);
 
             pollCts.Cancel();
             try { await pollTask; } catch { }
@@ -910,7 +1228,9 @@ public partial class MainWindow : Window
         {
             BarWarmProgress.IsIndeterminate = true;
             TxtWarmPercent.Text = "0%";
-            TxtWarmProgressDetail.Text = Strings.Get("Tools_WarmPreparing");
+            TxtWarmProgressDetail.Text = state.TranslatedShaders > 0
+                ? Strings.Get("Tools_WarmTranslating", state.TranslatedShaders, state.TranslateSeconds)
+                : Strings.Get("Tools_WarmPreparing");
             return;
         }
 
@@ -1074,6 +1394,92 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyCustomToControls(CustomOverrides loaded, bool customized)
+    {
+        _loadingUi = true;
+        try
+        {
+            ChkCustomEnable.IsChecked = customized;
+            ChkCustVsync.IsChecked = loaded.VSync;
+            ChkCustTearing.IsChecked = loaded.AllowTearing;
+            ChkCustHudless.IsChecked = loaded.HudlessFg;
+            ChkCustOverlay.IsChecked = loaded.OverlayEnabled;
+            SelectComboValue(CmbCustCorner, loaded.OverlayCorner);
+            SelectComboValue(CmbCustFilePhys, loaded.FilePhysical);
+            SelectComboValue(CmbCustPipeWorkers, loaded.PipelineWorkers.ToString());
+            SelectComboValue(CmbCustThinThreads, loaded.ThinThreads.ToString());
+            SelectComboValue(CmbCustJoinParts, loaded.JoinParts.ToString());
+            SelectComboValue(CmbCustSubmit, loaded.SubmitFrames.ToString());
+            ChkCustHelperPrio.IsChecked = loaded.HelperPriority;
+            ChkCustPortDesc.IsChecked = loaded.PortDescriptors;
+            ChkCustHeapRecheck.IsChecked = loaded.HeapRecheck;
+            ChkCustLaneCore.IsChecked = loaded.LaneCore;
+            SelectComboValue(CmbCustPipeWait, loaded.PipelineWaitMs?.ToString() ?? "");
+            ChkCustCbv.IsChecked = loaded.ExperimentalCbv;
+        }
+        finally
+        {
+            _loadingUi = false;
+        }
+    }
+
+    private void SyncCustomControlsToProfile(LauncherPrefs prefs, bool customized)
+    {
+        var env = ComputeSelectedProfileEnv(prefs);
+        static string GetEnv(Dictionary<string, string> e, string k, string def) => e.TryGetValue(k, out var v) ? v : def;
+
+        _loadingUi = true;
+        try
+        {
+            ChkCustomEnable.IsChecked = customized;
+            ChkCustVsync.IsChecked = GetEnv(env, "REDHEX_VSYNC", "0") == "1";
+            ChkCustTearing.IsChecked = GetEnv(env, "REDHEX_ALLOW_TEARING", "1") == "1";
+            ChkCustHudless.IsChecked = GetEnv(env, "REDHEX_FRAMEGEN_HUDLESS", "1") == "1";
+            ChkCustOverlay.IsChecked = GetEnv(env, "REDHEX_PANEL", "1") == "1";
+            SelectComboValue(CmbCustCorner, GetEnv(env, "REDHEX_PANEL_POS", "top-right"));
+            SelectComboValue(CmbCustFilePhys, GetEnv(env, "REDHEX_FILE_PHYSICAL", "auto"));
+            SelectComboValue(CmbCustPipeWorkers, GetEnv(env, "REDHEX_PIPELINE_WORKERS", "4"));
+            SelectComboValue(CmbCustThinThreads, GetEnv(env, "REDHEX_THIN_THREADS", "4"));
+            SelectComboValue(CmbCustJoinParts, GetEnv(env, "REDHEX_JOIN_PARTS", "16"));
+            SelectComboValue(CmbCustSubmit, GetEnv(env, "REDHEX_SUBMIT_FRAMES", "2"));
+            ChkCustHelperPrio.IsChecked = GetEnv(env, "REDHEX_HELPER_PRIORITY", "1") == "1";
+            ChkCustPortDesc.IsChecked = GetEnv(env, "REDHEX_PORT_DESCRIPTORS", "1") == "1";
+            ChkCustHeapRecheck.IsChecked = GetEnv(env, "REDHEX_HEAP_RECHECK", "1") != "0";
+            ChkCustLaneCore.IsChecked = GetEnv(env, "REDHEX_LANE_CORE", "0") == "1";
+            SelectComboValue(CmbCustPipeWait, GetEnv(env, "REDHEX_PIPELINE_WAIT_MS", ""));
+            ChkCustCbv.IsChecked = GetEnv(env, "REDHEX_PORT_CBV", "0") == "1";
+        }
+        finally
+        {
+            _loadingUi = false;
+        }
+    }
+
+    private void RefreshEffectiveEnvPreview()
+    {
+        if (TxtEnvPreview == null || TxtExtraSwitchesWarning == null) return;
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
+        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, CurrentPrefs(), CurrentCustom(), _hw, testVariables: _testVars);
+
+        if (plan.InvalidExtraTokens.Count > 0)
+        {
+            TxtExtraSwitchesWarning.Text = Strings.Get("Settings_ExtraSwitchesInvalid", string.Join(", ", plan.InvalidExtraTokens));
+            TxtExtraSwitchesWarning.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TxtExtraSwitchesWarning.Visibility = Visibility.Collapsed;
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"\"{ProcessRunner.RuntimeExePath(_rootDir)}\" run --console {plan.Console} \"{resolvedExe}\" --execute");
+        sb.AppendLine();
+        foreach (var kv in plan.Env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            sb.AppendLine($"{kv.Key}={kv.Value}");
+        TxtEnvPreview.Text = sb.ToString();
+    }
+
     private void BtnLoadJson_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = Strings.Get("Settings_JsonFilter"), InitialDirectory = _rootDir };
@@ -1082,32 +1488,10 @@ public partial class MainWindow : Window
         {
             var loaded = EnvCatalog.LoadCustomJson(dlg.FileName);
             if (loaded == null) return;
-            _loadingUi = true;
-            try
-            {
-                ChkCustomEnable.IsChecked = true;
-                ChkCustVsync.IsChecked = loaded.VSync;
-                ChkCustTearing.IsChecked = loaded.AllowTearing;
-                ChkCustHudless.IsChecked = loaded.HudlessFg;
-                ChkCustOverlay.IsChecked = loaded.OverlayEnabled;
-                SelectComboValue(CmbCustCorner, loaded.OverlayCorner);
-                SelectComboValue(CmbCustFilePhys, loaded.FilePhysical);
-                SelectComboValue(CmbCustPipeWorkers, loaded.PipelineWorkers.ToString());
-                SelectComboValue(CmbCustThinThreads, loaded.ThinThreads.ToString());
-                SelectComboValue(CmbCustJoinParts, loaded.JoinParts.ToString());
-                SelectComboValue(CmbCustSubmit, loaded.SubmitFrames.ToString());
-                ChkCustHelperPrio.IsChecked = loaded.HelperPriority;
-                ChkCustPortDesc.IsChecked = loaded.PortDescriptors;
-                ChkCustHeapRecheck.IsChecked = loaded.HeapRecheck;
-                ChkCustLaneCore.IsChecked = loaded.LaneCore;
-                SelectComboValue(CmbCustPipeWait, loaded.PipelineWaitMs?.ToString() ?? "");
-                ChkCustCbv.IsChecked = loaded.ExperimentalCbv;
-            }
-            finally
-            {
-                _loadingUi = false;
-            }
+            ApplyCustomToControls(loaded, customized: true);
+            SaveCustomQuietly();
             RefreshCustomDiffIndicators();
+            RefreshEffectiveEnvPreview();
         }
         catch (Exception ex)
         {
@@ -1134,44 +1518,20 @@ public partial class MainWindow : Window
     private void BtnExportBat_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new SaveFileDialog { Filter = Strings.Get("Settings_BatFilter"), FileName = "Custom_Preset.bat", InitialDirectory = _rootDir };
-        if (dlg.ShowDialog(this) == true) return;
-        var gameDir = File.Exists(TxtHomeGameExe.Text) ? (Path.GetDirectoryName(TxtHomeGameExe.Text) ?? "") : "";
-        var env = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, CurrentPrefs(), CurrentCustom());
-        File.WriteAllText(dlg.FileName, EnvCatalog.ExportAsBat(env), new System.Text.UTF8Encoding(false));
+        if (dlg.ShowDialog(this) != true) return;
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
+        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, CurrentPrefs(), CurrentCustom(), _hw, testVariables: _testVars);
+        File.WriteAllText(dlg.FileName, EnvCatalog.ExportAsBat(plan.Env, plan.Console), new System.Text.UTF8Encoding(false));
         MessageBox.Show(this, Strings.Get("Settings_ExportedBatMsg", dlg.FileName), "RedHex", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void BtnResetCustom_Click(object sender, RoutedEventArgs e)
     {
-        var env = ComputeSelectedProfileEnv(CurrentPrefs());
-        static string GetEnv(Dictionary<string, string> e, string k, string def) => e.TryGetValue(k, out var v) ? v : def;
-
-        _loadingUi = true;
-        try
-        {
-            ChkCustomEnable.IsChecked = false;
-            ChkCustVsync.IsChecked = GetEnv(env, "REDHEX_VSYNC", "0") == "1";
-            ChkCustTearing.IsChecked = GetEnv(env, "REDHEX_ALLOW_TEARING", "1") == "1";
-            ChkCustHudless.IsChecked = GetEnv(env, "REDHEX_FRAMEGEN_HUDLESS", "1") == "1";
-            ChkCustOverlay.IsChecked = GetEnv(env, "REDHEX_PANEL", "1") == "1";
-            SelectComboValue(CmbCustCorner, GetEnv(env, "REDHEX_PANEL_POS", "top-right"));
-            SelectComboValue(CmbCustFilePhys, GetEnv(env, "REDHEX_FILE_PHYSICAL", "auto"));
-            SelectComboValue(CmbCustPipeWorkers, GetEnv(env, "REDHEX_PIPELINE_WORKERS", "4"));
-            SelectComboValue(CmbCustThinThreads, GetEnv(env, "REDHEX_THIN_THREADS", "4"));
-            SelectComboValue(CmbCustJoinParts, GetEnv(env, "REDHEX_JOIN_PARTS", "16"));
-            SelectComboValue(CmbCustSubmit, GetEnv(env, "REDHEX_SUBMIT_FRAMES", "2"));
-            ChkCustHelperPrio.IsChecked = GetEnv(env, "REDHEX_HELPER_PRIORITY", "1") == "1";
-            ChkCustPortDesc.IsChecked = GetEnv(env, "REDHEX_PORT_DESCRIPTORS", "1") == "1";
-            ChkCustHeapRecheck.IsChecked = GetEnv(env, "REDHEX_HEAP_RECHECK", "1") != "0";
-            ChkCustLaneCore.IsChecked = GetEnv(env, "REDHEX_LANE_CORE", "0") == "1";
-            SelectComboValue(CmbCustPipeWait, GetEnv(env, "REDHEX_PIPELINE_WAIT_MS", ""));
-            ChkCustCbv.IsChecked = GetEnv(env, "REDHEX_PORT_CBV", "0") == "1";
-        }
-        finally
-        {
-            _loadingUi = false;
-        }
+        SyncCustomControlsToProfile(CurrentPrefs(), customized: false);
+        SaveCustomQuietly();
         RefreshCustomDiffIndicators();
+        RefreshEffectiveEnvPreview();
     }
 
     private void InitStorageCard()
@@ -1245,6 +1605,54 @@ public partial class MainWindow : Window
 
     private void BtnStorageDefaults_Click(object sender, RoutedEventArgs e) => ApplyStorage("", "");
 
+    private void BtnResetShaders_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            Strings.Get("Tools_ResetShadersConfirm"),
+            "RedHex",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        var res = ProcessRunner.ResetShaders(_rootDir);
+        TxtWarmProgressDetail.Text = res.Message;
+        TxtWarmProgressDetail.Foreground = (Brush)FindResource(res.Ok ? "StatusOk" : "StatusWarn");
+        if (res.Ok)
+        {
+            InitWarmProgress();
+            PanelPreflight.Refresh(_rootDir, _hw);
+        }
+        MessageBox.Show(this, res.Message, "RedHex",
+            MessageBoxButton.OK, res.Ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    private void BtnImportSave_Click(object sender, RoutedEventArgs e)
+    {
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
+        var titleInfo = ConfigStore.ReadTitleInfo(gameDir);
+        if (titleInfo == null || string.IsNullOrEmpty(titleInfo.TitleId))
+        {
+            MessageBox.Show(this, Strings.Get("Tools_ImportSaveNeedGame"), "RedHex",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var dlg = new OpenFileDialog
+        {
+            Title = Strings.Get("Tools_ImportSaveDialogTitle"),
+            Filter = Strings.Get("Tools_ImportSaveFilter")
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        var result = SaveImportService.ImportSaveZip(_rootDir, titleInfo.TitleId, dlg.FileName);
+        TxtSavesStatus.Text = result.Message;
+        TxtSavesStatus.Foreground = (Brush)FindResource(result.Ok ? "StatusOk" : "StatusError");
+        MessageBox.Show(this, result.Message, "RedHex",
+            MessageBoxButton.OK, result.Ok ? MessageBoxImage.Information : MessageBoxImage.Error);
+    }
+
     private void BtnBackupSaves_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -1316,18 +1724,29 @@ public partial class MainWindow : Window
     {
         BtnCheckWave.IsEnabled = false;
         TxtWaveCheckStatus.Text = Strings.Get("Tools_CheckingGitHub");
-        TxtWaveCheckStatus.Text = await ProcessRunner.CheckForNewWaveAsync(_wave);
+        var res = await ProcessRunner.CheckForUpdatesAsync(_rootDir, _wave);
+        TxtWaveCheckStatus.Text = res.Message;
         BtnCheckWave.IsEnabled = true;
+
+        if (res.HasUpdate && !string.IsNullOrEmpty(res.DownloadUrl))
+        {
+            if (MessageBox.Show(this, res.Message, "RedHex",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                ProcessRunner.OpenUrl(res.DownloadUrl);
+            }
+        }
     }
 
     private void BtnOpenRepo_Click(object sender, RoutedEventArgs e) => ProcessRunner.OpenUrl(ProcessRunner.RepoUrl);
 
     private void BtnReportBug_Click(object sender, RoutedEventArgs e)
     {
-        var gameDir = File.Exists(TxtHomeGameExe.Text) ? (Path.GetDirectoryName(TxtHomeGameExe.Text) ?? "") : "";
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
         var prefs = CurrentPrefs();
-        var env = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, prefs, CurrentCustom());
-        var win = new BugReportWindow(_rootDir, _hw, _wave, prefs, env) { Owner = this };
+        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, prefs, CurrentCustom(), _hw, testVariables: _testVars);
+        var win = new BugReportWindow(_rootDir, _hw, _wave, prefs, plan.Env) { Owner = this };
         win.ShowDialog();
     }
 
@@ -1336,18 +1755,23 @@ public partial class MainWindow : Window
     private AbSession? _abSession;
     private CancellationTokenSource? _abCts;
 
-    private AbConfig SmokeConfig(ComboBox profileBox, CheckBox frameGen)
+    private AbConfig SmokeConfig(ComboBox profileBox, CheckBox frameGen, TextBox extraBox)
     {
         int idx = Math.Clamp(profileBox.SelectedIndex, 0, EnvCatalog.Profiles.Length - 1);
-        var prefs = CurrentPrefs() with { Profile = EnvCatalog.Profiles[idx].Key, FrameGen = frameGen.IsChecked == true };
+        var prefs = CurrentPrefs() with
+        {
+            Profile = EnvCatalog.Profiles[idx].Key,
+            FrameGen = frameGen.IsChecked == true,
+            ExtraSwitches = extraBox.Text.Trim()
+        };
         return new AbConfig(EnvCatalog.Profiles[idx].Title, prefs, null);
     }
 
     private void SmokeConfig_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingUi) return;
-        var a = SmokeConfig(CmbSmokeProfileA, ChkSmokeFrameGenA);
-        var b = SmokeConfig(CmbSmokeProfileB, ChkSmokeFrameGenB);
+        var a = SmokeConfig(CmbSmokeProfileA, ChkSmokeFrameGenA, TxtSmokeExtraA);
+        var b = SmokeConfig(CmbSmokeProfileB, ChkSmokeFrameGenB, TxtSmokeExtraB);
         TxtSmokeFgNotice.Visibility = AbRunner.FrameGenDiffers(a, b) ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1421,7 +1845,8 @@ public partial class MainWindow : Window
             line => Dispatcher.Invoke(() =>
             {
                 TxtSmokeLog.Text = (TxtSmokeLog.Text + "\r\n" + line).TrimStart();
-            }));
+            }),
+            _hw);
 
         _abSession = session;
         _abCts = new CancellationTokenSource();
@@ -1434,8 +1859,8 @@ public partial class MainWindow : Window
         try
         {
             await session.RunAsync(
-                SmokeConfig(CmbSmokeProfileA, ChkSmokeFrameGenA),
-                SmokeConfig(CmbSmokeProfileB, ChkSmokeFrameGenB),
+                SmokeConfig(CmbSmokeProfileA, ChkSmokeFrameGenA, TxtSmokeExtraA),
+                SmokeConfig(CmbSmokeProfileB, ChkSmokeFrameGenB, TxtSmokeExtraB),
                 ReadInt(TxtSmokeRuns, AbRunner.DefaultRunsPerConfig, 1, 20),
                 ReadInt(TxtSmokeSkip, AbRunner.DefaultSkipSeconds, 0, 600),
                 ReadInt(TxtSmokeRunLength, 180, 30, 1800),

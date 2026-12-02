@@ -25,6 +25,7 @@ Core design notes and invariants.
 | [RDNA4 optimization guide](guides/rdna4-optimization-guide.md) | Hardware target, local SDK references, and optimization priorities | Portuguese |
 | [Profile-guided optimization](guides/pgo.md) | Instrument, collect, and replay a profile, then A/B it against release | English |
 | [Launcher screenshots](guides/launcher-screenshots.md) | How to capture the launcher's Pre-flight and Smoke tabs | English |
+| [QA and A/B testing](guides/qa-testing.md) | Automated gate, a release package for testing, Pre-flight, shader warm-up, the Smoke A/B tab, PresentMon, diagnostics A/B, reproducible camera motion | English |
 
 ## Operations & coordination
 
@@ -45,6 +46,7 @@ Core design notes and invariants.
 |---|---|---|
 | [Visual identity](brand/README.md) | Name, SVG mark, banner, and colors | English |
 | [Sample A/B report](reports/sample-ab-report.md) | Summary-only report generated from hand-written fixtures | English |
+| [QA 2026-12-02: dynamic-chunk and xmem-spare](reports/2026-12-02-qa-dynamic-chunk-xmem-spare.md) | Summary tables of the dynamic-chunk A/B and the xmem-spare checks on RX 9070 XT (n=1) | English |
 
 ## Fetching the FidelityFX DLLs
 

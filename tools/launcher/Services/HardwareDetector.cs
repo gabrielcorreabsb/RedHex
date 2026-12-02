@@ -30,11 +30,24 @@ public sealed record HardwareReport(
     string BannerDetail,
     string? ExternalLinkUrl,
     string? ExternalLinkLabel
-);
+)
+{
+    /// <summary>AMD GPU architecture generation (RDNA4, RDNA3, RDNA2, or Unknown).</summary>
+    public string GpuGen => HardwareDetector.DetectGpuGen(PrimaryGpu);
+}
 
 public static class HardwareDetector
 {
     public const string NvidiaForkUrl = "https://codeberg.org/TrustNo1-Coder/Darner";
+
+    public static string DetectGpuGen(string? gpuName)
+    {
+        if (string.IsNullOrWhiteSpace(gpuName)) return "Unknown";
+        if (Regex.IsMatch(gpuName, @"RX\s*9\d{3}", RegexOptions.IgnoreCase)) return "RDNA4";
+        if (Regex.IsMatch(gpuName, @"RX\s*7\d{3}", RegexOptions.IgnoreCase)) return "RDNA3";
+        if (Regex.IsMatch(gpuName, @"RX\s*6\d{3}", RegexOptions.IgnoreCase)) return "RDNA2";
+        return "Unknown";
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct MemoryStatusEx
@@ -228,10 +241,13 @@ public static class HardwareDetector
 
         try
         {
-            const string classPath = @"SYSTEM\ControlSet001\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-            using var root = Registry.LocalMachine.OpenSubKey(classPath);
+            const string currentClassPath = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            const string fallbackClassPath = @"SYSTEM\ControlSet001\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            using var root = Registry.LocalMachine.OpenSubKey(currentClassPath)
+                             ?? Registry.LocalMachine.OpenSubKey(fallbackClassPath);
             if (root != null)
             {
+                bool bestIsDiscreteAmd = false;
                 foreach (var sub in root.GetSubKeyNames())
                 {
                     if (!Regex.IsMatch(sub, @"^\d{4}$")) continue;
@@ -246,6 +262,8 @@ public static class HardwareDetector
 
                     bool isAmd = desc.Contains("AMD", StringComparison.OrdinalIgnoreCase) ||
                                  desc.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
+                    bool isIntegratedGraphics = desc.EndsWith("Graphics", StringComparison.OrdinalIgnoreCase);
+                    bool isDiscreteAmd = isAmd && !isIntegratedGraphics;
                     bool isNvidia = desc.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
                                     desc.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
                                     desc.Contains("RTX ", StringComparison.OrdinalIgnoreCase) ||
@@ -260,13 +278,17 @@ public static class HardwareDetector
                     }
                     if (isNvidia) hasNvidia = true;
 
-                    // Prefer AMD discrete adapter with largest VRAM.
-                    bool prefer = vram > bestVram || (isAmd && vram == bestVram && !bestName.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
-                    if (prefer || bestName == "Unknown GPU")
+                    // Prefer discrete AMD adapter over integrated "AMD Radeon(TM) Graphics", then largest VRAM.
+                    bool prefer = bestName == "Unknown GPU"
+                        || (isDiscreteAmd && !bestIsDiscreteAmd)
+                        || (isDiscreteAmd == bestIsDiscreteAmd && vram > bestVram)
+                        || (isAmd && !bestIsDiscreteAmd && vram == bestVram && !bestName.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
+                    if (prefer)
                     {
                         bestName = desc;
                         bestVram = vram;
                         bestDriver = driver;
+                        bestIsDiscreteAmd = isDiscreteAmd;
                     }
                 }
             }

@@ -303,6 +303,11 @@ pub(crate) struct HostHeap {
     /// Where the search for free dynamic slots starts, and which are taken
     /// (by lists not yet reset).
     next: Mutex<(u32, DynamicBits)>,
+    /// Per-thread runs of dynamic slots taken from `next` in one go
+    /// ([`dynamic_chunk`]): the (next, end) of each, one thread's by
+    /// [`chunk_index`]. Taken only under `next`'s lock, and never while it
+    /// is: the order is always `chunks` then `next`.
+    chunks: [Mutex<(u32, u32)>; CHUNKS],
     /// How many dynamic slots are free (changed under `next`'s lock): with
     /// fewer than a table needs, the search is not made. Once the world
     /// had taken them all, every later table of the frame searched every
@@ -1877,6 +1882,104 @@ pub(crate) fn probe_view_limit() {
 /// table past them is made afresh in these slots like any other.
 pub(crate) const DYNAMIC: u32 = 1 << 18;
 
+/// How many per-thread runs of dynamic slots a heap keeps
+/// ([`HostHeap::dynamic`], [`chunks`] on the heap).
+///
+/// [`chunks`]: HostHeap
+const CHUNKS: usize = 16;
+
+/// `REDHEX_DYNAMIC_CHUNK=<slots>` (off by default, `0`; at most
+/// `DYNAMIC / 64`): each thread takes that many dynamic slots from the heap
+/// in one go and hands its tables out of the run without the heap's `next`
+/// lock, giving back what it leaves when it takes the next run (slots go
+/// back one table at a time, as ever, through [`HostHeap::release`]).
+///
+/// Every table took that lock, and with the title's heaps and the recording
+/// threads on it the lock was what the recording threads waited for most:
+/// turning the camera (RTX 3080, Series S), waits in `dynamic` of 21-26 ms a
+/// frame became 0.6-0.7 ms with runs of 256, and no table was refused
+/// (SandBar-developer/VIctory-SandBar `d0132b24`, whose `VICTORY_DYNAMIC_CHUNK`).
+/// With up to [`CHUNKS`] threads holding runs, at most `CHUNKS * chunk` slots
+/// may sit idle in them (4,096 at the default off; the run is given back
+/// when its thread next asks, and its tables keep releasing into the heap as
+/// they always did).
+fn dynamic_chunk() -> u32 {
+    static CHUNK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *CHUNK.get_or_init(|| clamp_chunk(std::env::var("REDHEX_DYNAMIC_CHUNK").ok().as_deref()))
+}
+
+/// [`dynamic_chunk`]'s reading of the variable: a number of slots, 0 when it
+/// is unset or not a number, at most `DYNAMIC / 64`.
+fn clamp_chunk(value: Option<&str>) -> u32 {
+    value
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0)
+        .min(DYNAMIC / 64)
+}
+
+/// This thread's run ([`CHUNKS`] of them; threads past that share one).
+fn chunk_index() -> usize {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    // One index per thread, counted out the first time each asks.
+    thread_local!(static INDEX: usize = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % CHUNKS);
+    INDEX.with(|i| *i)
+}
+
+/// `n` slots from the run `(next, end)`: the first's index, the run moved
+/// past them. `None` when `n` is 0 or the run has fewer left than that.
+fn bump(run: &mut (u32, u32), n: u32) -> Option<u32> {
+    let (next, end) = *run;
+    (n > 0 && end.saturating_sub(next) >= n).then(|| {
+        run.0 = next + n;
+        next
+    })
+}
+
+/// A new run of `chunk` dynamic slots for a thread whose last run has
+/// `own[0]..own[1]` left, taken under the heap's `next` lock: the search
+/// from the cursor (as [`HostHeap::dynamic`] makes it) finds the run, what
+/// was left of the old one is given back (no table of it is held any more,
+/// its last bump took the last slots), the new one is taken and the cursor
+/// moved past it. Returns how many slots were given back and how many taken.
+///
+/// `None` when no run of `chunk` free slots is there: the slots are then
+/// exactly as they were (the leftover is still this thread's, and its next
+/// table goes through the single-table path alone). `free` is the heap's
+/// count before anything here, the same the single-table path checks.
+fn take_run(
+    slots: &mut (u32, DynamicBits),
+    own: &mut (u32, u32),
+    chunk: u32,
+    dynamic: u32,
+    free: u32,
+) -> Option<(u32, u32)> {
+    let end = dynamic as usize;
+    if chunk == 0 || end == 0 || chunk as usize > end {
+        return None;
+    }
+    let (at, was_end) = *own;
+    let left = if was_end > at && (was_end as usize) <= end { was_end - at } else { 0 };
+    if free.saturating_add(left) < chunk {
+        return None;
+    }
+    let cursor = slots.0 as usize;
+    // The new run may lie where what is left of the old one is: given back
+    // first (and taken again with the new run, if the run covers it).
+    let given = if left > 0 { slots.1.clear_range(at as usize, was_end as usize) } else { 0 };
+    let Some(first) = slots.1.find_run(cursor, chunk as usize) else {
+        // Nothing that long free: the leftover is still this thread's, and
+        // the slots are as they were.
+        if left > 0 {
+            slots.1.set_range(at as usize, left as usize);
+        }
+        return None;
+    };
+    slots.1.set_range(first, chunk as usize);
+    slots.0 = ((first + chunk as usize) % end) as u32;
+    *own = (first as u32, (first + chunk as usize) as u32);
+    Some((given, chunk))
+}
+
 /// Whether view heaps are of the bigger size (`REDHEX_VIEW_HEAP_BITS=22`, and the host took one).
 static BIG_HEAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -2032,6 +2135,7 @@ impl HostHeap {
                 .map(|_| std::sync::atomic::AtomicBool::new(true))
                 .collect(),
             next: Mutex::new((0, DynamicBits::new(extra as usize))),
+            chunks: [const { Mutex::new((0, 0)) }; CHUNKS],
             free: std::sync::atomic::AtomicU32::new(extra),
             too_long: std::sync::atomic::AtomicU32::new(u32::MAX),
             strides,
@@ -2148,6 +2252,33 @@ impl HostHeap {
         let started = std::time::Instant::now();
         #[cfg(feature = "diagnostics")]
         crate::copystat::add(crate::copystat::C::DynamicAsked, 1);
+        // A table shorter than this thread's run comes out of it without the
+        // heap's lock ([`dynamic_chunk`]); a longer one, or one that finds no
+        // run, takes the single-table path below as ever.
+        let chunk = dynamic_chunk();
+        if chunk > 0 && n < chunk {
+            let mut own = self.chunks[chunk_index()].lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(first) = bump(&mut own, n) {
+                #[cfg(feature = "diagnostics")]
+                crate::copystat::add(crate::copystat::C::DynamicNs, started.elapsed().as_nanos() as u64);
+                return Some(self.count + first);
+            }
+            let mut slots = self.next.lock().unwrap_or_else(|e| e.into_inner());
+            let free = self.free.load(std::sync::atomic::Ordering::Relaxed);
+            if let Some((given, taken)) = take_run(&mut slots, &mut own, chunk, self.dynamic, free) {
+                if given > 0 {
+                    self.free.fetch_add(given, std::sync::atomic::Ordering::Relaxed);
+                    self.too_long.store(u32::MAX, std::sync::atomic::Ordering::Relaxed);
+                }
+                self.free.fetch_sub(taken, std::sync::atomic::Ordering::Relaxed);
+                drop(slots);
+                let first = bump(&mut own, n).expect("a new run holds a table shorter than it");
+                #[cfg(feature = "diagnostics")]
+                crate::copystat::add(crate::copystat::C::DynamicNs, started.elapsed().as_nanos() as u64);
+                return Some(self.count + first);
+            }
+            // No run that long free: the table alone, as without runs.
+        }
         let mut guard = self.next.lock().unwrap_or_else(|e| e.into_inner());
         let (next, taken) = &mut *guard;
         let enough = self.free.load(std::sync::atomic::Ordering::Relaxed) >= n
@@ -7184,6 +7315,11 @@ mod tests {
 
     #[test]
     fn dynamic_slots_are_held_until_released() {
+        // One table at a time: a run would hold slots the tables here count.
+        if dynamic_chunk() > 0 {
+            eprintln!("REDHEX_DYNAMIC_CHUNK is set; the single-table path is measured by other tests");
+            return;
+        }
         let Some(heap) = HostHeap::new(false, 4) else {
             return; // no host GPU
         };
@@ -7199,6 +7335,11 @@ mod tests {
 
     #[test]
     fn dynamic_search_can_find_a_run_across_the_cursor() {
+        // One table at a time: a run would hold slots the tables here count.
+        if dynamic_chunk() > 0 {
+            eprintln!("REDHEX_DYNAMIC_CHUNK is set; the single-table path is measured by other tests");
+            return;
+        }
         let Some(heap) = HostHeap::new(false, 4) else {
             eprintln!("no host descriptor heap; skipped");
             return;
@@ -7224,6 +7365,54 @@ mod tests {
         assert_eq!(heap.dynamic(2), None);
     }
 
+    /// A table shorter than a run comes out of the thread's run one after
+    /// another, and the run's slots leave the heap's free count once
+    /// ([`HostHeap::dynamic`]). Runs only when the switch is on; the tests
+    /// above cover the pieces with the switch off.
+    #[test]
+    fn tables_come_out_of_a_threads_run_without_the_heaps_lock() {
+        let chunk = dynamic_chunk();
+        if chunk < 2 {
+            eprintln!("REDHEX_DYNAMIC_CHUNK is off: the single-table path is the default one");
+            return;
+        }
+        let Some(heap) = HostHeap::new(false, 4) else {
+            eprintln!("no host descriptor heap; skipped");
+            return;
+        };
+        let free = |h: &HostHeap| h.free.load(std::sync::atomic::Ordering::Relaxed);
+        let run = |h: &HostHeap| {
+            let own = h.chunks[chunk_index()].lock().unwrap_or_else(|e| e.into_inner());
+            *own
+        };
+        // A table as long as the run does not come out of one: it takes the
+        // single-table path, and no run is taken for it.
+        assert_eq!(heap.dynamic(chunk), Some(heap.count));
+        assert_eq!(run(&heap), (0, 0), "a table of the run's length is no table of a run");
+        assert_eq!(free(&heap), heap.dynamic - chunk);
+
+        // The first shorter table takes a run of `chunk` from the heap and
+        // is the run's first slot.
+        let first = heap.dynamic(1).unwrap();
+        assert_eq!(first, heap.count + chunk);
+        assert_eq!(run(&heap), (chunk + 1, 2 * chunk));
+        assert_eq!(free(&heap), heap.dynamic - 2 * chunk, "the run left the free count once");
+
+        // The rest of it comes out one table after another, free unchanged.
+        for i in 1..chunk {
+            assert_eq!(heap.dynamic(1), Some(heap.count + chunk + i));
+            assert_eq!(free(&heap), heap.dynamic - 2 * chunk);
+        }
+        // The run is out: the next table takes another one whole.
+        let at = heap.dynamic(1).unwrap();
+        assert_eq!(at, heap.count + 2 * chunk);
+        assert_eq!(free(&heap), heap.dynamic - 3 * chunk);
+
+        // Giving the tables back returns them to the heap one at a time.
+        heap.release(at, 1);
+        assert_eq!(free(&heap), heap.dynamic - 3 * chunk + 1);
+    }
+
     #[test]
     fn dynamic_bits_handle_word_boundaries() {
         let mut bits = DynamicBits::new(200);
@@ -7243,6 +7432,114 @@ mod tests {
         assert_eq!(bits.find_run(190, 8), Some(60));
         // Double-clear returns 0.
         assert_eq!(bits.clear_range(60, 68), 0);
+    }
+
+    /// Tables come out of a thread's run one after the other until it is too
+    /// short for the next ([`bump`]).
+    #[test]
+    fn tables_come_out_of_a_run_until_it_is_too_short() {
+        let mut run = (100, 110);
+        assert_eq!(bump(&mut run, 4), Some(100));
+        assert_eq!(bump(&mut run, 4), Some(104));
+        assert_eq!(bump(&mut run, 4), None, "two left");
+        assert_eq!(run, (108, 110));
+        assert_eq!(bump(&mut run, 2), Some(108));
+        assert_eq!(bump(&mut run, 0), None);
+        assert_eq!(bump(&mut (0, 0), 1), None);
+        // An empty run hands nothing out, and one is not read past its end.
+        assert_eq!(bump(&mut (7, 7), 1), None);
+        assert_eq!(bump(&mut (5, 3), 1), None);
+    }
+
+    /// Taking a new run gives back what the thread left of its last one,
+    /// takes the new one where the search from the cursor finds it and moves
+    /// the cursor past it ([`take_run`]). A run is marked taken whole when it
+    /// is taken; a table releases its own slots through
+    /// [`HostHeap::release`] as ever, which is `clear_range` here.
+    #[test]
+    fn a_new_run_gives_back_the_leftover_and_moves_the_cursor() {
+        let mut slots = (0u32, DynamicBits::new(100));
+        let mut own = (0u32, 0u32);
+        // A first run of 8 at the cursor.
+        assert_eq!(take_run(&mut slots, &mut own, 8, 100, 100), Some((0, 8)));
+        assert_eq!((own, slots.0), ((0, 8), 8));
+        assert_eq!(slots.1.find_run(8, 1), Some(8), "the whole run is taken");
+        // Two tables come out of it and are released again.
+        assert_eq!(bump(&mut own, 3), Some(0));
+        assert_eq!(slots.1.clear_range(0, 3), 3);
+        assert_eq!(bump(&mut own, 3), Some(3));
+        assert_eq!(slots.1.clear_range(3, 6), 3);
+        // 6..8 is left; the next run starts at the cursor, 8.
+        assert_eq!(take_run(&mut slots, &mut own, 8, 100, 98), Some((2, 8)));
+        assert_eq!((own, slots.0), ((8, 16), 16));
+        assert_eq!(slots.1.find_run(0, 1), Some(0), "the leftover went back");
+        assert_eq!(slots.1.find_run(16, 1), Some(16));
+    }
+
+    /// No run of `chunk` free slots: the slots are exactly as they were, the
+    /// leftover still the thread's, and its next table goes through the
+    /// single-table path ([`take_run`]).
+    #[test]
+    fn a_failed_run_leaves_the_map_and_the_cursor_alone() {
+        // 100 slots, every other one taken: 50 free, none in a row of 8.
+        let mut bits = DynamicBits::new(100);
+        for i in (0..100).step_by(2) {
+            bits.set_range(i, 1);
+        }
+        // This thread holds 40..44: marked taken, four unused.
+        bits.set_range(40, 4);
+        let before = bits.words.clone();
+        let mut slots = (12u32, bits);
+        let mut own = (40u32, 44u32);
+        // 50 free + 4 given back is enough by count; no run of 8 is there.
+        assert_eq!(take_run(&mut slots, &mut own, 8, 100, 50), None);
+        assert_eq!(slots.1.words, before, "the map is as it was");
+        assert_eq!((slots.0, own), (12, (40, 44)));
+        // A run that counts too few slots is refused before the search, and
+        // one longer than the heap or none at all never is a run.
+        assert_eq!(take_run(&mut slots, &mut own, 8, 100, 3), None);
+        assert_eq!(take_run(&mut slots, &mut own, 101, 100, 100), None);
+        assert_eq!(take_run(&mut slots, &mut own, 0, 100, 100), None);
+        assert_eq!(slots.1.words, before);
+    }
+
+    /// A run is taken out of the slots that are free, wrapped at the end of
+    /// the heap like the single-table search, and never past it.
+    #[test]
+    fn a_run_wraps_at_the_end_of_the_heap() {
+        let mut slots = (0u32, DynamicBits::new(64));
+        // 0..60 taken: 60..64 free (4), too few for a run of 8.
+        slots.1.set_range(0, 60);
+        let mut own = (0u32, 0u32);
+        assert_eq!(take_run(&mut slots, &mut own, 8, 64, 4), None);
+        // 0..56 taken: 56..64 free (8) and the run is found across the end.
+        slots.1.clear_range(56, 60);
+        assert_eq!(take_run(&mut slots, &mut own, 8, 64, 8), Some((0, 8)));
+        assert_eq!((own, slots.0), ((56, 64), 0), "the cursor wraps to 0");
+        assert_eq!(slots.1.find_run(0, 1), None, "the heap is all taken");
+    }
+
+    /// [`clamp_chunk`] reads the switch: unset or not a number is off, and
+    /// no thread ever holds more than `DYNAMIC / 64`.
+    #[test]
+    fn the_chunk_switch_is_off_unless_set_and_clamped() {
+        assert_eq!(clamp_chunk(None), 0);
+        assert_eq!(clamp_chunk(Some("")), 0);
+        assert_eq!(clamp_chunk(Some("off")), 0);
+        assert_eq!(clamp_chunk(Some("256")), 256);
+        assert_eq!(clamp_chunk(Some(" 256 ")), 256);
+        assert_eq!(clamp_chunk(Some("0")), 0);
+        assert_eq!(clamp_chunk(Some("999999")), DYNAMIC / 64);
+        // The process's own value obeys the same bound, and every thread has
+        // an index in range (threads past `CHUNKS` share one).
+        assert!(dynamic_chunk() <= DYNAMIC / 64);
+        assert!(chunk_index() < CHUNKS);
+        let seen: Vec<usize> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..CHUNKS * 2).map(|_| s.spawn(chunk_index)).collect();
+            all.into_iter().filter_map(|h| h.join().ok()).collect()
+        });
+        assert_eq!(seen.len(), CHUNKS * 2);
+        assert!(seen.iter().all(|&i| i < CHUNKS), "{seen:?}");
     }
 }
 

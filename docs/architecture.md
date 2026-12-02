@@ -9,16 +9,21 @@
                                                     ▼
                                          cache_dir: converted data
                                                     │
- game executable ─► redhex-loader ────► title code (native x86-64)
-                    prepare, map, bind      │ imports
-                                            ▼
-                                         redhex-hle ── host Windows (shared APIs)
-                                            │ D3D12.X
-                                            ▼
-                                         redhex-gpu ─► host D3D12
+ RedHex Launcher ─► redhex.exe (switches)           │
+                    │ run folder runs\<id>\         │
+ game executable ─► redhex-loader ────► title code (native x86-64) ◄┄┄ redhex-rhi
+                    prepare, map, bind      │ imports                  (opt-in hooks)
+                                            ▼                              ┆
+                                         redhex-hle ── host Windows        ┆ descriptor
+                                            │ D3D12.X     (shared APIs)    ┆ writes
+                                            ▼                              ┆
+                                         redhex-gpu ◄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┘
+                                            │   └─► host D3D12 (AMD driver)
                                             │ shaders at pipeline creation
                                             ▼
                                          redhex-shader ◄─► cache_dir
+                                                           (shaders\, pipelines\,
+                                                            translator.txt mark)
 ```
 
 Shaders are translated when the title creates a pipeline, from the bytes it

@@ -1,13 +1,20 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace RedHexLauncher.Services;
+
+public sealed record ShaderResetResult(bool Ok, string Message);
+
+public sealed record UpdateCheckResult(bool HasUpdate, bool IsError, string Message, string? DownloadUrl = null);
 
 public static class ProcessRunner
 {
     public const string RepoUrl = "https://github.com/gabrielcorreabsb/RedHex";
+    public const string CodebergRepo = "snaked/redhex";
 
     /// <summary>The warm command line, in one place so UI text never drifts from what runs.</summary>
     /// <param name="all">Every known pipeline, not only those earlier runs drew with (long).</param>
@@ -26,17 +33,143 @@ public static class ProcessRunner
     /// </summary>
     public static string RuntimeExeName(string rootDir) => "redhex.exe";
 
-    /// <summary>Full path of <see cref="RuntimeExeName"/>.</summary>
-    public static string RuntimeExePath(string rootDir) => Path.Combine(rootDir, RuntimeExeName(rootDir));
+    private static IEnumerable<string> TargetDirs(string rootDir)
+    {
+        var cargoTarget = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
+        if (!string.IsNullOrWhiteSpace(cargoTarget))
+            yield return cargoTarget.Trim();
+        yield return Path.Combine(rootDir, "target");
+    }
+
+    /// <summary>
+    /// Resolves <c>redhex.exe</c> from:
+    /// 1) <paramref name="rootDir"/>\redhex.exe (release layout),
+    /// 2) explicit <c>RUNTIME_EXE</c> in <c>config.bat</c>,
+    /// 3) Cargo target outputs (<c>release</c>, <c>diag</c>, <c>debug</c>) in a repository checkout.
+    /// </summary>
+    public static string RuntimeExePath(string rootDir)
+    {
+        var direct = Path.Combine(rootDir, RuntimeExeName(rootDir));
+        if (File.Exists(direct))
+            return direct;
+
+        var configured = ConfigStore.ReadRuntimeExeOverride(rootDir);
+        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
+            return Path.GetFullPath(configured);
+
+        if (File.Exists(Path.Combine(rootDir, ".redhex-root")))
+        {
+            foreach (var target in TargetDirs(rootDir))
+            {
+                foreach (var profile in new[] { "release", "diag", "debug" })
+                {
+                    var candidate = Path.Combine(target, profile, "redhex.exe");
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+            }
+        }
+
+        return direct;
+    }
+
+    /// <summary>Locates D3D12Core.dll beside the resolved runtime executable or in <paramref name="rootDir"/>.</summary>
+    public static string D3D12CorePath(string rootDir)
+    {
+        var runtimeDir = Path.GetDirectoryName(RuntimeExePath(rootDir));
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(runtimeDir))
+            candidates.Add(Path.Combine(runtimeDir, "D3D12", "D3D12Core.dll"));
+        candidates.Add(Path.Combine(rootDir, "D3D12", "D3D12Core.dll"));
+        if (File.Exists(Path.Combine(rootDir, ".redhex-root")))
+        {
+            foreach (var target in TargetDirs(rootDir))
+            {
+                foreach (var profile in new[] { "release", "diag", "debug" })
+                    candidates.Add(Path.Combine(target, profile, "D3D12", "D3D12Core.dll"));
+            }
+        }
+
+        foreach (var c in candidates)
+        {
+            if (File.Exists(c))
+                return c;
+        }
+        return candidates[0];
+    }
+
+    /// <summary>Locates the FidelityFX DLL directory in <paramref name="rootDir"/> or beside the runtime executable.</summary>
+    public static string FidelityFxDir(string rootDir)
+    {
+        var direct = Path.Combine(rootDir, "fidelityfx");
+        if (File.Exists(Path.Combine(direct, "amd_fidelityfx_upscaler_dx12.dll")))
+            return direct;
+
+        var runtimeDir = Path.GetDirectoryName(RuntimeExePath(rootDir));
+        if (!string.IsNullOrWhiteSpace(runtimeDir))
+        {
+            var beside = Path.Combine(runtimeDir, "fidelityfx");
+            if (File.Exists(Path.Combine(beside, "amd_fidelityfx_upscaler_dx12.dll")))
+                return beside;
+        }
+
+        return direct;
+    }
 
     public static bool IsRuntimeRunning() =>
         Process.GetProcessesByName("redhex").Length > 0;
+
+    public static bool TryKillRunningRuntime(TimeSpan timeout)
+    {
+        var procs = Process.GetProcessesByName("redhex");
+        if (procs.Length == 0) return true;
+
+        var deadline = DateTime.UtcNow + timeout;
+        foreach (var p in procs)
+        {
+            try
+            {
+                if (!p.HasExited)
+                    p.Kill(entireProcessTree: true);
+            }
+            catch { }
+        }
+
+        foreach (var p in procs)
+        {
+            try
+            {
+                var rem = deadline - DateTime.UtcNow;
+                if (rem > TimeSpan.Zero)
+                    p.WaitForExit((int)Math.Ceiling(rem.TotalMilliseconds));
+            }
+            catch { }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+
+        return !IsRuntimeRunning();
+    }
+
+    private static void ApplyEnvironment(ProcessStartInfo psi, IReadOnlyDictionary<string, string> envBlock)
+    {
+        var toRemove = psi.Environment.Keys
+            .Where(k => k.StartsWith("REDHEX_", StringComparison.OrdinalIgnoreCase) ||
+                        k.StartsWith("MIMALLOC_", StringComparison.OrdinalIgnoreCase) ||
+                        k.Equals("RUST_LOG", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var k in toRemove) psi.Environment.Remove(k);
+        foreach (var kv in envBlock) psi.Environment[kv.Key] = kv.Value;
+    }
 
     public static Process StartRuntime(
         string rootDir,
         string gameExe,
         Dictionary<string, string> envBlock,
-        bool showConsole)
+        bool showConsole,
+        string console = "series-s")
     {
         Directory.CreateDirectory(StoragePaths.CacheDir(rootDir));
         Directory.CreateDirectory(StoragePaths.DataDir(rootDir));
@@ -45,33 +178,42 @@ public static class ProcessRunner
         var psi = new ProcessStartInfo
         {
             FileName = RuntimeExePath(rootDir),
-            Arguments = $"run --console series-s \"{gameExe}\" --execute",
             WorkingDirectory = rootDir,
             UseShellExecute = false,
             CreateNoWindow = !showConsole
         };
+        psi.ArgumentList.Add("run");
+        psi.ArgumentList.Add("--console");
+        psi.ArgumentList.Add(string.IsNullOrWhiteSpace(console) ? "series-s" : console);
+        psi.ArgumentList.Add(gameExe);
+        psi.ArgumentList.Add("--execute");
 
-        // Clear any inherited REDHEX_* environment variables before applying catalog.
-        var toRemove = psi.Environment.Keys
-            .Where(k => k.StartsWith("REDHEX_", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        foreach (var k in toRemove) psi.Environment.Remove(k);
-        foreach (var kv in envBlock) psi.Environment[kv.Key] = kv.Value;
+        ApplyEnvironment(psi, envBlock);
 
         var proc = Process.Start(psi) ?? throw new InvalidOperationException(Strings.Get("Runner_FailedStartRuntime", RuntimeExeName(rootDir)));
         return proc;
     }
 
-    public static async Task<int> RunWarmShadersAsync(
+    public static async Task<int> RunShaderTranslateAsync(
         string rootDir,
         string gameDir,
+        string? gameExeName,
+        IReadOnlyDictionary<string, string>? envBlock,
         Action<string> onLine,
-        CancellationToken ct,
-        bool all = false,
-        int jobs = WarmJobs)
+        CancellationToken ct)
     {
-        if (IsRuntimeRunning())
-            throw new InvalidOperationException(Strings.Get("Runner_WarmWhileRunning"));
+        var inputs = new List<string>();
+        var shadersRpf = Path.Combine(gameDir, "shaders.rpf");
+        if (File.Exists(shadersRpf))
+            inputs.Add(shadersRpf);
+        if (!string.IsNullOrWhiteSpace(gameExeName))
+        {
+            var exePath = Path.Combine(gameDir, gameExeName);
+            if (File.Exists(exePath))
+                inputs.Add(exePath);
+        }
+        if (inputs.Count == 0)
+            return 0;
 
         Directory.CreateDirectory(StoragePaths.CacheDir(rootDir));
         Directory.CreateDirectory(StoragePaths.DataDir(rootDir));
@@ -79,24 +221,18 @@ public static class ProcessRunner
         var psi = new ProcessStartInfo
         {
             FileName = RuntimeExePath(rootDir),
-            Arguments = WarmArguments(all, jobs),
             WorkingDirectory = rootDir,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        var toRemove = psi.Environment.Keys
-            .Where(k => k.StartsWith("REDHEX_", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        foreach (var k in toRemove) psi.Environment.Remove(k);
+        psi.ArgumentList.Add("shaders");
+        foreach (var input in inputs)
+            psi.ArgumentList.Add(input);
 
-        psi.Environment["REDHEX_GAME_DIR"] = gameDir;
-        psi.Environment["REDHEX_CACHE_DIR"] = StoragePaths.CacheDir(rootDir);
-        psi.Environment["REDHEX_DATA_DIR"] = StoragePaths.DataDir(rootDir);
-        psi.Environment["REDHEX_SCALAR_SPLITS"] = "0";
-        psi.Environment["REDHEX_SKIP_PIPELINES"] = "240cb516c1af0bc3";
-        psi.Environment["REDHEX_LIBRARY"] = "1";
+        var effective = BuildWarmEnv(rootDir, gameDir, envBlock);
+        ApplyEnvironment(psi, effective);
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException(Strings.Get("Runner_FailedStartWarm"));
         proc.OutputDataReceived += (_, e) => { if (e.Data != null) onLine(e.Data); };
@@ -111,6 +247,109 @@ public static class ProcessRunner
 
         await proc.WaitForExitAsync(ct);
         return proc.ExitCode;
+    }
+
+    public static Dictionary<string, string> BuildWarmEnv(
+        string rootDir,
+        string gameDir,
+        IReadOnlyDictionary<string, string>? envBlock)
+    {
+        var env = envBlock != null
+            ? new Dictionary<string, string>(envBlock, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // Warm spawns parallel worker processes; never inherit run log/csv paths that truncate on open.
+        env.Remove("REDHEX_LOG_FILE");
+        env.Remove("REDHEX_FRAME_TIMES_FILE");
+        env["REDHEX_GAME_DIR"] = gameDir;
+        env["REDHEX_CACHE_DIR"] = StoragePaths.CacheDir(rootDir);
+        env["REDHEX_DATA_DIR"] = StoragePaths.DataDir(rootDir);
+        env["REDHEX_SCALAR_SPLITS"] = "0";
+        env["REDHEX_SKIP_PIPELINES"] = "240cb516c1af0bc3";
+        env["REDHEX_LIBRARY"] = "1";
+        return env;
+    }
+
+    public static async Task<int> RunWarmShadersAsync(
+        string rootDir,
+        string gameDir,
+        Action<string> onLine,
+        CancellationToken ct,
+        bool all = false,
+        int jobs = WarmJobs,
+        IReadOnlyDictionary<string, string>? envBlock = null,
+        string? gameExeName = null)
+    {
+        if (IsRuntimeRunning())
+            throw new InvalidOperationException(Strings.Get("Runner_WarmWhileRunning"));
+
+        Directory.CreateDirectory(StoragePaths.CacheDir(rootDir));
+        Directory.CreateDirectory(StoragePaths.DataDir(rootDir));
+
+        if (!string.IsNullOrWhiteSpace(gameExeName))
+        {
+            onLine(Strings.Get("Tools_WarmStepTranslate"));
+            int translateCode = await RunShaderTranslateAsync(rootDir, gameDir, gameExeName, envBlock, onLine, ct);
+            if (translateCode != 0)
+                onLine(Strings.Get("Tools_WarmTranslateWarn", translateCode));
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = RuntimeExePath(rootDir),
+            Arguments = WarmArguments(all, jobs),
+            WorkingDirectory = rootDir,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+
+        var effective = BuildWarmEnv(rootDir, gameDir, envBlock);
+        ApplyEnvironment(psi, effective);
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException(Strings.Get("Runner_FailedStartWarm"));
+        proc.OutputDataReceived += (_, e) => { if (e.Data != null) onLine(e.Data); };
+        proc.ErrorDataReceived += (_, e) => { if (e.Data != null) onLine(e.Data); };
+        proc.BeginOutputReadLine();
+        proc.BeginErrorReadLine();
+
+        using var reg = ct.Register(() =>
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+        });
+
+        await proc.WaitForExitAsync(ct);
+        return proc.ExitCode;
+    }
+
+    public static ShaderResetResult ResetShaders(string rootDir)
+    {
+        if (IsRuntimeRunning())
+            return new ShaderResetResult(false, Strings.Get("Tools_ResetShadersRunning"));
+
+        var cacheDir = StoragePaths.CacheDir(rootDir);
+        if (!Directory.Exists(cacheDir))
+            return new ShaderResetResult(false, Strings.Get("Tools_ResetShadersNoCache"));
+
+        var trimmed = cacheDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var leaf = Path.GetFileName(trimmed);
+        var parent = Path.GetDirectoryName(trimmed) ?? rootDir;
+        var oldPath = $"{trimmed}-old-{DateTime.Now:yyyyMMdd-HHmmss}";
+        Directory.Move(trimmed, oldPath);
+
+        try
+        {
+            foreach (var oldBackup in Directory.GetDirectories(parent, $"{leaf}-old-*")
+                         .OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                         .Skip(1))
+            {
+                try { Directory.Delete(oldBackup, recursive: true); } catch { }
+            }
+        }
+        catch { }
+
+        return new ShaderResetResult(true, Strings.Get("Tools_ResetShadersDone", Path.GetFileName(oldPath)));
     }
 
     public static string BackupSaves(string rootDir)
@@ -179,6 +418,77 @@ public static class ProcessRunner
     public static void OpenUrl(string url) =>
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
+    public static Version? TryParseVersion(string? tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return null;
+        var m = Regex.Match(tag.Trim(), @"^v?(\d+(?:\.\d+){1,3})");
+        if (!m.Success) return null;
+        return Version.TryParse(m.Groups[1].Value, out var v) ? v : null;
+    }
+
+    public static string ReadLocalVersion(string rootDir)
+    {
+        var versionTxt = Path.Combine(rootDir, "version.txt");
+        if (File.Exists(versionTxt))
+        {
+            try
+            {
+                var v = File.ReadAllText(versionTxt).Trim();
+                if (!string.IsNullOrEmpty(v)) return v;
+            }
+            catch { }
+        }
+        var manifest = ReleaseManifest.Read();
+        if (manifest.Present && !string.IsNullOrWhiteSpace(manifest.Version))
+            return manifest.Version.Trim();
+        return "";
+    }
+
+    public static async Task<UpdateCheckResult> CheckForUpdatesAsync(string rootDir, WaveInfo localWave)
+    {
+        var localVersion = ReadLocalVersion(rootDir);
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("redhex-launcher");
+            using var resp = await http.GetAsync($"https://codeberg.org/api/v1/repos/{CodebergRepo}/releases/latest");
+            if (resp.StatusCode == HttpStatusCode.NotFound)
+            {
+                var fallback = await CheckForNewWaveAsync(localWave);
+                return new UpdateCheckResult(false, false, fallback);
+            }
+            if (!resp.IsSuccessStatusCode)
+            {
+                var fallback = await CheckForNewWaveAsync(localWave);
+                return new UpdateCheckResult(false, true, fallback);
+            }
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            var tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? "") : "";
+            var htmlUrl = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tag))
+                return new UpdateCheckResult(false, false, Strings.Get("Tools_UpdateNone"));
+
+            var latest = TryParseVersion(tag);
+            var mine = TryParseVersion(localVersion);
+            if (string.IsNullOrWhiteSpace(localVersion))
+                return new UpdateCheckResult(true, false, Strings.Get("Tools_UpdateUnknownLocal", tag), htmlUrl);
+            if (latest != null && mine != null)
+            {
+                if (latest > mine)
+                    return new UpdateCheckResult(true, false, Strings.Get("Tools_UpdateNewer", tag, localVersion), htmlUrl);
+                return new UpdateCheckResult(false, false, Strings.Get("Tools_UpdateLatest", localVersion), htmlUrl);
+            }
+            if (string.Equals(tag, localVersion, StringComparison.OrdinalIgnoreCase))
+                return new UpdateCheckResult(false, false, Strings.Get("Tools_UpdateLatest", localVersion), htmlUrl);
+            return new UpdateCheckResult(false, false, Strings.Get("Tools_UpdateDifferent", tag, localVersion), htmlUrl);
+        }
+        catch (Exception ex)
+        {
+            return new UpdateCheckResult(false, true, Strings.Get("Tools_UpdateFailed", ex.Message));
+        }
+    }
+
     public static async Task<string> CheckForNewWaveAsync(WaveInfo localWave)
     {
         try
@@ -201,9 +511,48 @@ public static class ProcessRunner
         }
     }
 
-    public static string TranslateExitError(int exitCode, string rootDir)
+    public static string? LatestRunLogPath(string rootDir)
     {
-        var logPath = Path.Combine(rootDir, "logs", "last_run.log");
+        var candidates = new List<FileInfo>();
+        var logsDir = Path.Combine(rootDir, "logs");
+        if (Directory.Exists(logsDir))
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(logsDir, "run-*.log"))
+                    candidates.Add(new FileInfo(f));
+                var lastRun = Path.Combine(logsDir, "last_run.log");
+                if (File.Exists(lastRun))
+                    candidates.Add(new FileInfo(lastRun));
+            }
+            catch { }
+        }
+
+        var runsDir = RunCardWriter.RunsDir(rootDir);
+        if (Directory.Exists(runsDir))
+        {
+            try
+            {
+                foreach (var dir in Directory.GetDirectories(runsDir))
+                {
+                    var runLog = Path.Combine(dir, "run.log");
+                    if (File.Exists(runLog))
+                        candidates.Add(new FileInfo(runLog));
+                }
+            }
+            catch { }
+        }
+
+        return candidates
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .FirstOrDefault()?.FullName;
+    }
+
+    public static string TranslateExitError(int exitCode, string rootDir, string? logFilePath = null)
+    {
+        var logPath = (!string.IsNullOrWhiteSpace(logFilePath) && File.Exists(logFilePath))
+            ? logFilePath
+            : LatestRunLogPath(rootDir) ?? Path.Combine(rootDir, "logs", "last_run.log");
         string tail = "";
         if (File.Exists(logPath))
         {

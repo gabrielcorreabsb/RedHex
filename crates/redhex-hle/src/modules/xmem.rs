@@ -209,6 +209,131 @@ fn release_low_hold() -> bool {
     unsafe { VirtualFree(at as *mut c_void, 0, MEM_RELEASE) != 0 }
 }
 
+/// Address space kept free for the title above 4 GiB from the start
+/// (`REDHEX_TITLE_SPARE_MB`, 8,192 unless set, 0: none). On some PCs the
+/// window is full by the time the title asks for its 6.5 GB heap
+/// (`XMemVirtualAlloc refused size=6538919936 kind=0x42000 flags=0x23 ...
+/// os error 8`, then a stop in the title): reservations made after ours
+/// take it. The spare is given back and the title's request is tried again.
+/// Address space only, no commit. Port of foxhound `b144af21` by
+/// readmet3xt-lab, itself a port of VIctory-NVIDIA `f72cec77` by
+/// trustno1-coder, GPL-3.0.
+static TITLE_SPARE: Mutex<usize> = Mutex::new(0);
+
+/// Reserves [`TITLE_SPARE`] (address space only); call it first thing.
+pub fn reserve_title_spare() {
+    const MEM_TOP_DOWN: u32 = 0x10_0000;
+    let mb = std::env::var("REDHEX_TITLE_SPARE_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(8192);
+    if mb == 0 {
+        return;
+    }
+    let (lowest, highest) = address_range(0);
+    let mut requirements = MEM_ADDRESS_REQUIREMENTS {
+        LowestStartingAddress: lowest as *mut c_void,
+        HighestEndingAddress: highest as *mut c_void,
+        Alignment: 0,
+    };
+    let mut parameter = MEM_EXTENDED_PARAMETER::default();
+    parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements as u64;
+    parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
+    // SAFETY: a fresh reservation; the parameter points at `requirements`,
+    // which outlives the call.
+    let at = unsafe {
+        VirtualAlloc2(
+            GetCurrentProcess(),
+            std::ptr::null(),
+            mb << 20,
+            MEM_RESERVE | MEM_TOP_DOWN,
+            PAGE_NOACCESS,
+            &mut parameter,
+            1,
+        )
+    };
+    if at.is_null() {
+        tracing::warn!(mb, error = %std::io::Error::last_os_error(), "title spare not reserved");
+        return;
+    }
+    *TITLE_SPARE.lock().unwrap_or_else(|e| e.into_inner()) = at as usize;
+    tracing::info!(
+        mb,
+        at = format_args!("{at:p}"),
+        "address space kept for the title (REDHEX_TITLE_SPARE_MB)"
+    );
+}
+
+/// Gives [`TITLE_SPARE`] back: whether there was one.
+fn release_title_spare() -> bool {
+    let mut spare = TITLE_SPARE.lock().unwrap_or_else(|e| e.into_inner());
+    if *spare == 0 {
+        return false;
+    }
+    // SAFETY: our own reservation, nothing in it.
+    let freed = unsafe { VirtualFree(*spare as *mut c_void, 0, MEM_RELEASE) } != 0;
+    *spare = 0;
+    freed
+}
+
+/// The largest free run of addresses in [`lowest`, `highest`], and how many
+/// free runs there are: said when a reservation there is refused.
+fn largest_free_gap(lowest: usize, highest: usize) -> (usize, usize) {
+    const MEM_FREE: u32 = 0x1_0000;
+    let (mut at, mut best, mut runs) = (lowest, 0usize, 0usize);
+    while at < highest {
+        // SAFETY: plain data, filled by the call.
+        let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `info` is an out-parameter of the right size.
+        let n = unsafe {
+            VirtualQueryEx(
+                GetCurrentProcess(),
+                at as *const c_void,
+                &mut info,
+                size_of::<MEMORY_BASIC_INFORMATION>(),
+            )
+        };
+        if n == 0 || info.RegionSize == 0 {
+            break;
+        }
+        let end = (info.BaseAddress as usize)
+            .saturating_add(info.RegionSize)
+            .min(highest);
+        if info.State == MEM_FREE {
+            runs += 1;
+            best = best.max(end - at);
+        }
+        at = end;
+    }
+    (best, runs)
+}
+
+/// Single-shot check behind [`refuse_for_test`]: true the first time a
+/// reservation of `at_least` MiB (compared in whole MiB) is seen. Pure, so
+/// tests pin the once-only behaviour without the environment.
+fn refuse_armed(size: usize, at_least: usize, done: &std::sync::atomic::AtomicBool) -> bool {
+    size >> 20 == at_least >> 20 && !done.swap(true, Ordering::Relaxed)
+}
+
+/// For tests: `REDHEX_TEST_REFUSE_MB=<n>` acts as if Windows refused the
+/// title's first reservation of `n` MiB (rounded down) at an address of our
+/// choice: 6236 for its 6.5 GB heap.
+fn refuse_for_test(size: usize) -> bool {
+    static AT_LEAST: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Some(at_least) = *AT_LEAST.get_or_init(|| {
+        std::env::var("REDHEX_TEST_REFUSE_MB")
+            .ok()?
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .map(|mb| mb << 20)
+    }) else {
+        return false;
+    };
+    refuse_armed(size, at_least, &DONE)
+}
+
 pub extern "system" fn XMemVirtualAlloc(
     base: *mut c_void,
     size: usize,
@@ -283,11 +408,36 @@ pub extern "system" fn XMemVirtualAlloc(
             constrained.into(),
         )
     };
-    let mut at = allocate(&mut parameter);
+    let mut at = if constrained && refuse_for_test(size) {
+        std::ptr::null_mut()
+    } else {
+        allocate(&mut parameter)
+    };
     // A 32-bit request that found no room below 4 GiB: the guards there
     // make way for it.
     if at.is_null() && constrained && highest < FOUR_GIB {
         at = low_guards::retry(size, || allocate(&mut parameter));
+    }
+    if at.is_null() && constrained && highest >= FOUR_GIB {
+        // No room in the title's window: the spare kept for it goes, and the
+        // request is tried again.
+        let error = std::io::Error::last_os_error();
+        let (gap, runs) = largest_free_gap(lowest, highest);
+        let spare = release_title_spare();
+        if spare {
+            at = allocate(&mut parameter);
+        }
+        tracing::warn!(
+            size,
+            kind = format_args!("{kind:#x}"),
+            flags = format_args!("{flags:#x}"),
+            %error,
+            largest_free_mb = gap >> 20,
+            free_runs = runs,
+            spare_given_back = spare,
+            at = format_args!("{at:p}"),
+            "XMemVirtualAlloc: no room at first in the title's window"
+        );
     }
     if at.is_null() {
         let error = std::io::Error::last_os_error();
@@ -3185,6 +3335,54 @@ mod tests {
         assert_eq!(redhex_gpu::title_mem::snapshot()[2] - gpu_before[2], 4 * MIB as u64);
         assert_eq!(note_virtual_free(at, 0, MEM_RELEASE), 4 * MIB);
         assert_eq!(redhex_gpu::title_mem::snapshot(), gpu_before);
+    }
+
+    #[test]
+    fn largest_free_gap_sees_a_known_hole() {
+        static SPARE_TEST: Mutex<()> = Mutex::new(());
+        let _one = SPARE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        const BLOCK: usize = 8 << 20;
+        // A private range to carve the hole from: reserved, then given back.
+        // SAFETY: a fresh reservation, released at once.
+        let probe =
+            unsafe { VirtualAlloc(std::ptr::null(), 3 * BLOCK, MEM_RESERVE, PAGE_NOACCESS) };
+        assert!(!probe.is_null());
+        let base = probe as usize;
+        // SAFETY: ours, reserved whole just above.
+        assert_ne!(unsafe { VirtualFree(probe, 0, MEM_RELEASE) }, 0);
+        // Two blocks with one block's hole between them.
+        // SAFETY: reservations of free address space; nothing refers to them.
+        let a = unsafe { VirtualAlloc(base as *const c_void, BLOCK, MEM_RESERVE, PAGE_NOACCESS) };
+        let b = unsafe {
+            VirtualAlloc(
+                (base + 2 * BLOCK) as *const c_void,
+                BLOCK,
+                MEM_RESERVE,
+                PAGE_NOACCESS,
+            )
+        };
+        assert_eq!(a as usize, base);
+        assert_eq!(b as usize, base + 2 * BLOCK);
+        let (gap, runs) = largest_free_gap(base, base + 3 * BLOCK);
+        assert!(gap >= BLOCK, "hole of {BLOCK:#x}, saw gap {gap:#x}");
+        assert!(runs >= 1, "hole is a free run");
+        // SAFETY: ours.
+        unsafe {
+            VirtualFree(a, 0, MEM_RELEASE);
+            VirtualFree(b, 0, MEM_RELEASE);
+        }
+    }
+
+    #[test]
+    fn refuse_for_test_fires_once_for_the_configured_size() {
+        use std::sync::atomic::AtomicBool;
+        let done = AtomicBool::new(false);
+        let mb = 6236 << 20;
+        assert!(refuse_armed(mb, mb, &done));
+        assert!(!refuse_armed(mb, mb, &done), "single shot");
+        let other = AtomicBool::new(false);
+        assert!(!refuse_armed(mb - (1 << 20), mb, &other), "another size");
+        assert!(refuse_armed(mb, mb, &other));
     }
 }
 

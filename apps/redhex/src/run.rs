@@ -219,6 +219,8 @@ pub fn run(
     if execute {
         // Before anything else maps memory: room below 4 GiB for the title's 32-bit heap.
         redhex_hle::modules::xmem::hold_low_address_space();
+        // Address space for the title's large heaps, before others take it.
+        redhex_hle::modules::xmem::reserve_title_spare();
     }
     redhex_hle::modules::lifecycle::wait_for_previous();
     if execute {

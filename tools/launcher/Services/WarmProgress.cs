@@ -17,7 +17,10 @@ public sealed record WarmProgressState(
     string Fingerprint,
     double ElapsedSeconds,
     bool Completed,
-    bool NoPipelinesRecorded)
+    bool NoPipelinesRecorded,
+    int TranslatedShaders = 0,
+    int TranslateFailed = 0,
+    double TranslateSeconds = 0)
 {
     public static WarmProgressState Initial => new(0, 0, 0, 0, 0, 0, 0, "", 0, false, false);
 
@@ -64,6 +67,14 @@ public sealed record WarmProgressState(
 /// </summary>
 public sealed class WarmProgressTracker
 {
+    private static readonly Regex TranslateProgressRegex = new(
+        @"^(\d+)\s+shaders\s+in\s+the\s+cache,\s+([\d.]+)\s+s",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex TranslateSummaryRegex = new(
+        @"^(\d+)\s+shaders\s+in\s+the\s+cache,\s+(\d+)\s+do\s+not\s+translate,\s+([\d.]+)\s+s",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex HeaderRegex = new(
         @"^(\d+)\s+pipelines\s+known,\s+(\d+)\s+made\s+before\s+\(([^)]+)\),\s+(\d+)\s+bad;\s+(\d+)\s+to\s+make,\s+(\d+)\s+processes",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -96,6 +107,34 @@ public sealed class WarmProgressTracker
         var trimmed = line.Trim();
         lock (_gate)
         {
+            var tp = TranslateProgressRegex.Match(trimmed);
+            if (tp.Success)
+            {
+                int count = int.Parse(tp.Groups[1].Value, CultureInfo.InvariantCulture);
+                double secs = double.Parse(tp.Groups[2].Value, CultureInfo.InvariantCulture);
+                _state = _state with
+                {
+                    TranslatedShaders = Math.Max(_state.TranslatedShaders, count),
+                    TranslateSeconds = Math.Max(_state.TranslateSeconds, secs)
+                };
+                return _state;
+            }
+
+            var ts = TranslateSummaryRegex.Match(trimmed);
+            if (ts.Success)
+            {
+                int count = int.Parse(ts.Groups[1].Value, CultureInfo.InvariantCulture);
+                int failed = int.Parse(ts.Groups[2].Value, CultureInfo.InvariantCulture);
+                double secs = double.Parse(ts.Groups[3].Value, CultureInfo.InvariantCulture);
+                _state = _state with
+                {
+                    TranslatedShaders = Math.Max(_state.TranslatedShaders, count),
+                    TranslateFailed = failed,
+                    TranslateSeconds = Math.Max(_state.TranslateSeconds, secs)
+                };
+                return _state;
+            }
+
             var hm = HeaderRegex.Match(trimmed);
             if (hm.Success)
             {
@@ -119,7 +158,10 @@ public sealed class WarmProgressTracker
                     Fingerprint: fp,
                     ElapsedSeconds: 0,
                     Completed: alreadyDone,
-                    NoPipelinesRecorded: noPipelines);
+                    NoPipelinesRecorded: noPipelines,
+                    TranslatedShaders: _state.TranslatedShaders,
+                    TranslateFailed: _state.TranslateFailed,
+                    TranslateSeconds: _state.TranslateSeconds);
                 return _state;
             }
 

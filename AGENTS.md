@@ -8,10 +8,10 @@ Engineering and coordination manual for AI coding agents and contributors workin
 
 | Name | Role | Notes |
 |---|---|---|
-| `main` | Clean mirror of historical upstream base (`2dc89da`) | Never develop features directly on `main` |
+| `main` | Clean detached public release mirror (`origin/main` + `codeberg/main`) | Never develop features directly on `main`; cherry-pick/mirror curated commits from `dev` |
 | `dev` | Active integration branch | Branch all feature worktrees from `dev` |
 | `codeberg` | `https://codeberg.org/snaked/redhex.git` | Primary backup & full-history remote (`dev` + `main`) |
-| `origin` | User's clean public GitHub repo (when configured) | Detached `main` release/public mirror (never a GitHub fork) |
+| `origin` | `https://github.com/gabrielcorreabsb/RedHex.git` | Standalone public GitHub repo (`main` mirror only; never a GitHub fork) |
 | `upstream` | `https://github.com/eikkapine/jaxe.git` | Push disabled (`DISABLED`); inspect/port via `scripts/sync-upstream.ps1` |
 | `darner` | `https://codeberg.org/TrustNo1-Coder/Darner.git` | Read-only reference remote (`--no-tags`, push `DISABLED`) |
 | `foxhound` | `https://github.com/readmet3xt-lab/foxhound.git` | Read-only reference remote (`--no-tags`, push `DISABLED`) |
@@ -67,12 +67,20 @@ cargo test --offline --locked -p redhex-loader --lib
 
 # 4. Sync check against upstream (eikkapine/jaxe)
 powershell -ExecutionPolicy Bypass -File scripts\sync-upstream.ps1
+
+# 5. WPF launcher build, Hex Core icon generation & unit tests
+dotnet build tools\launcher\RedHexLauncher.csproj -c Release
+dotnet test tools\launcher.Tests -c Release --no-restore
+
+# 6. Package release zip (requires clean git tree; never commit local config.bat / launcher_prefs.bat)
+powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -Version <YYYY.MM.N> -Out dist
 ```
 
 ## Boundaries
 
 ### Always
 - Keep `dev` changes clean-room, atomic (`one commit = one logical change`), and warning-free.
+- After completing an implementation or when a release is requested, commit clean changes and run `powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -Version <YYYY.MM.N> -Out dist` (keep local `config.bat` and `launcher_prefs.bat` untracked/removed, never committed).
 - Preserve `LICENSE` (`GPL-3.0-or-later`) and full source availability.
 - For every port, name the source project, commit and author in the commit message and in [CREDITS.md](CREDITS.md), in the same commit.
 - Keep `REDHEX_*` tokens in any `.md` file strictly limited to switches actually read in Rust (`xtask` enforces `documented_switches_are_read`); use `REDHEX_...` for generic placeholders.
@@ -104,5 +112,6 @@ powershell -ExecutionPolicy Bypass -File scripts\sync-upstream.ps1
 | Descriptor heaps & tables | `crates/redhex-gpu/src/descriptor.rs`, `descriptor/host.rs` | Dynamic slots and mirrored views |
 | Shader compiler & DXIL lowering | `crates/redhex-shader/src/emit/` | Clean-room RDNA2→DXIL lowering |
 | Launcher profiles & presets | `release/RedHex.ps1`, `release/profiles.json`, `tools/launcher/Services/EnvCatalog.cs` | GPU/RAM/CPU detection (`REDHEX_INPLACE_MB`, `REDHEX_WINDOW_BUDGET_MB`, `REDHEX_CARD_BUFFERS_MIN_MB`, `REDHEX_THIN_THREADS`, `REDHEX_UNDER_THREADS`, `REDHEX_LAND_THREADS`) |
+| Brand assets & launcher icon | `docs/brand/mark.svg`, `docs/brand/banner.svg`, `tools/launcher/Themes/DarkGraphite.xaml`, `tools/launcher/RedHexLauncher.csproj` | Hex Core pure-vector SVG, WPF `RedHexMarkImage` & Roslyn `.ico` rasterizer |
 | Upstream & reference sync | `scripts/sync-upstream.ps1` | Safe sync with `upstream` (`eikkapine/jaxe`) |
 | Local SDK specs & CLI refs | `scripts/setup-refs.ps1`, `docs/guides/rdna4-optimization-guide.md`, `docs/ops/reference-repositories.md`, `.refs/` | Git-ignored local Agility SDK / DirectX-Specs / GDK / CLI tools (`dxc`, `PresentMon`) & clean-room reference links |

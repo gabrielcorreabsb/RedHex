@@ -35,6 +35,15 @@ public sealed class CustomOverrides
     public bool Customized { get; set; }
 }
 
+public sealed record LaunchPlan(
+    Dictionary<string, string> Env,
+    string Console,
+    string Summary,
+    bool NeedsResolutionMod,
+    string? ResolutionModSize,
+    IReadOnlyList<string> InvalidExtraTokens
+);
+
 public static class EnvCatalog
 {
     public static readonly (string Key, string Title, string Blurb)[] BuiltinProfiles =
@@ -133,13 +142,376 @@ public static class EnvCatalog
         ApplyCustom(env, custom);
         ReassertInvariants(env);
         ApplyDisplay(env, prefs);
+        ApplyExtraSwitches(env, prefs.ExtraSwitches);
         return env;
+    }
+
+    public static LaunchPlan ResolveLaunchPlan(
+        string rootDir,
+        string gameDir,
+        LauncherPrefs prefs,
+        CustomOverrides? custom,
+        HardwareReport? hw,
+        bool allowResolutionMod = true,
+        (int Width, int Height)? screenSize = null,
+        IReadOnlyList<TestVariable>? testVariables = null)
+    {
+        var env = BaseEnv(rootDir, gameDir, prefs);
+        ApplyProfile(env, prefs);
+
+        var profileKey = (prefs.Profile ?? "balanced").Trim().ToLowerInvariant();
+        if (hw != null)
+        {
+            ApplyHardwareTier(env, hw, prefs, profileKey);
+        }
+
+        string cp = prefs.Console == "series-x" ? "Series X" : "Series S";
+        string console = cp == "Series X" ? "series-x" : "series-s";
+        if (console == "series-s")
+            env["REDHEX_FSR_4K"] = "0";
+
+        string natural = console == "series-x" ? "4k" : "1080p";
+        string naturalLabel = console == "series-x" ? "4K" : "1080p";
+        string pick = prefs.Resolution;
+        string? modSize = null;
+        if (allowResolutionMod)
+        {
+            var (sw, sh) = screenSize ?? ResolutionModService.GetPrimaryScreenSize();
+            if (prefs.Ultrawide != "off" && ResolutionModService.IsWideScreen(sw, sh))
+                modSize = $"{sw}x{sh}";
+            else if (pick is "1080p" or "1440p" or "4k" && pick != natural)
+                modSize = ResolutionDimensions(pick);
+        }
+
+        bool needsMod = !string.IsNullOrEmpty(modSize);
+        string resSummary;
+        if (needsMod)
+        {
+            env["REDHEX_DISPLAY_MODE"] = modSize!;
+            env["REDHEX_ULTRAWIDE_DLL"] = ResolutionModService.UwDllPath(rootDir);
+            env["REDHEX_FSR_4K"] = "0";
+            resSummary = $"{modSize} {cp}";
+        }
+        else
+        {
+            env.Remove("REDHEX_ULTRAWIDE_DLL");
+            string dm = pick == "auto"
+                ? ((hw?.VramGb ?? 0) >= 15.5 ? "1440p" : "1080p")
+                : pick;
+            env["REDHEX_DISPLAY_MODE"] = ResolutionDimensions(dm);
+            resSummary = $"{naturalLabel} {cp}";
+        }
+
+        string gen = hw?.GpuGen ?? "Unknown";
+        bool isRdna2Plus = gen is "RDNA4" or "RDNA3" or "RDNA2";
+        string up = prefs.Upscaler == "auto"
+            ? (isRdna2Plus ? "fsr4" : "fsr3")
+            : prefs.Upscaler;
+        if (up == "fsr4" && !isRdna2Plus) up = "fsr3";
+
+        if (up == "off")
+        {
+            env["REDHEX_FSR_4K"] = "0";
+            env["REDHEX_FSR_PC"] = "0";
+            env.Remove("REDHEX_FSR_VERSION");
+        }
+        else
+        {
+            if (up == "fsr3") env["REDHEX_FSR_VERSION"] = "3";
+            else env.Remove("REDHEX_FSR_VERSION");
+
+            if (env.TryGetValue("REDHEX_FSR_4K", out var fsr4k) && fsr4k != "0")
+                env["REDHEX_FSR_4K"] = prefs.UpscaleQuality;
+        }
+
+        string fg = !prefs.FrameGen
+            ? "off"
+            : (prefs.FgMode == "auto" ? (isRdna2Plus ? "fsr4" : "fsr3") : prefs.FgMode);
+        if (fg == "fsr4" && !isRdna2Plus) fg = "fsr3";
+        if (up == "off") fg = "off";
+
+        string upLabel = up switch
+        {
+            "fsr4" => "FSR 4",
+            "fsr3" => "FSR 3",
+            _ => "Off"
+        };
+        if (needsMod)
+        {
+            fg = "off";
+            env["REDHEX_FIDELITYFX_FRAMEGEN"] = "0";
+            upLabel = $"game's own upscaler (PC FSR only at {naturalLabel})";
+        }
+        else
+        {
+            env["REDHEX_FIDELITYFX_FRAMEGEN"] = fg switch
+            {
+                "fsr3" => "1",
+                "fsr4" => "4",
+                _ => "0"
+            };
+        }
+
+        resSummary = $"{resSummary}, {upLabel}";
+        if (fg != "off")
+            resSummary = $"{resSummary} + {(fg == "fsr4" ? "FSR 4 FG" : "FSR 3 FG")}";
+
+        env["REDHEX_FRAME_INTERVAL_MS"] = prefs.FrameRate == "uncapped" ? "16.667" : "33.333";
+        if (profileKey != "safe")
+        {
+            env["REDHEX_VSYNC"] = "0";
+            env["REDHEX_ALLOW_TEARING"] = "1";
+        }
+
+        if (prefs.RayTracing == "software")
+            env["REDHEX_BVH_BUILDER"] = "1";
+        else
+            env.Remove("REDHEX_BVH_BUILDER");
+
+        env["REDHEX_WINDOW_MODE"] = prefs.WindowMode == "windowed" ? "windowed" : "borderless";
+        env["REDHEX_KBM_PC"] = prefs.MouseKeyboard ? "1" : "0";
+        env["REDHEX_PANEL"] = prefs.OverlayAtStart ? "1" : "0";
+
+        if (prefs.PerformanceMode)
+        {
+            env["REDHEX_TEXTURE_MAX"] = "512";
+            env["REDHEX_FSR_4K"] = "0";
+            env["REDHEX_STAGING_MAX_MB"] = "96";
+            env["REDHEX_READ_KEEP_MB"] = "8";
+            env["REDHEX_LIST_IDLE_MOST"] = "128";
+            if (console == "series-x" && up != "off")
+            {
+                env["REDHEX_FIDELITYFX_FRAMEGEN"] = "0";
+                resSummary = $"{cp}, native (performance mode turns FSR and frame gen off on Series X)";
+            }
+            resSummary = $"{resSummary}, performance mode";
+        }
+
+        ApplyCustom(env, custom);
+        ReassertInvariants(env);
+        if (up == "off")
+            env["REDHEX_FSR_PC"] = "0";
+
+        var (_, invalid) = ApplyExtraSwitches(env, prefs.ExtraSwitches);
+        ApplyTestVariables(env, testVariables, invalid);
+
+        var effQuality = EffectiveQualityLabel(prefs.Quality, hw);
+        var fpsLabel = prefs.FrameRate == "uncapped" ? "Uncapped" : "Locked 30";
+        var summary = $"{effQuality} quality, {resSummary}, {fpsLabel}";
+
+        return new LaunchPlan(env, console, summary, needsMod, modSize, invalid);
+    }
+
+    private static string EffectiveQualityLabel(string quality, HardwareReport? hw)
+    {
+        var q = quality == "auto"
+            ? ((hw?.VramGb ?? 0) >= 15.5 ? "high" : (hw?.VramGb ?? 0) >= 11.5 ? "medium" : "low")
+            : quality;
+        return q switch
+        {
+            "high" => "High",
+            "medium" => "Medium",
+            _ => "Low"
+        };
+    }
+
+    private static string ResolutionDimensions(string pick) => pick switch
+    {
+        "4k" => "3840x2160",
+        "1440p" => "2560x1440",
+        _ => "1920x1080"
+    };
+
+    private static void ApplyHardwareTier(
+        Dictionary<string, string> env,
+        HardwareReport hw,
+        LauncherPrefs prefs,
+        string profileKey)
+    {
+        if (profileKey != "safe" || prefs.Quality != "auto")
+        {
+            var q = prefs.Quality == "auto"
+                ? (hw.VramGb >= 15.5 ? "high" : hw.VramGb >= 11.5 ? "medium" : "low")
+                : prefs.Quality;
+            switch (q)
+            {
+                case "high":
+                    env["REDHEX_TEXTURE_MAX"] = "auto";
+                    env["REDHEX_CARD_BUFFERS_MB"] = "auto";
+                    break;
+                case "medium":
+                    env["REDHEX_TEXTURE_MAX"] = "1024";
+                    env["REDHEX_TEXTURE_ROOM_PERCENT"] = "75";
+                    env["REDHEX_TEXTURE_KEEP_PERCENT"] = "60";
+                    env["REDHEX_CARD_BUFFERS_MB"] = "1024";
+                    env["REDHEX_CARD_WINDOWS_MB"] = "768";
+                    env["REDHEX_CARD_WINDOWS_PERCENT"] = "70";
+                    env["REDHEX_CARD_ROOM_FOR_TARGETS_MB"] = "2560";
+                    break;
+                case "low":
+                    env["REDHEX_TEXTURE_MAX"] = "512";
+                    env["REDHEX_TEXTURE_KEEP_PERCENT"] = "40";
+                    env["REDHEX_TEXTURE_ROOM_PERCENT"] = "65";
+                    env["REDHEX_TEXTURE_STAGE_MB"] = "64";
+                    env["REDHEX_CARD_BUFFERS_MIN_KB"] = "128";
+                    env["REDHEX_CARD_BUFFERS_MB"] = "768";
+                    env["REDHEX_CARD_ROOM_FOR_TARGETS_MB"] = "2048";
+                    env["REDHEX_SEGMENT_TIGHT"] = "85";
+                    env["REDHEX_WINDOW_BUDGET_MB"] = "96";
+                    env["REDHEX_CARD_WINDOWS_MB"] = "384";
+                    env["REDHEX_CARD_WINDOWS_PERCENT"] = "65";
+                    break;
+            }
+        }
+
+        if (hw.RamGb >= 30.0)
+        {
+            env["REDHEX_FILE_PHYSICAL"] = "0";
+            env["REDHEX_PRESSURE_PHYSICAL"] = "1";
+            env["REDHEX_LIST_IDLE_MOST"] = "512";
+            env["REDHEX_LIST_IDLE_TRIM_S"] = "45";
+            env["REDHEX_LATE_WAIT_LISTS"] = "160";
+            env["REDHEX_SNAPSHOT_POOL"] = "32";
+            env["REDHEX_STAGING_MAX_MB"] = "256";
+            env["REDHEX_STAGING_IDLE_MS"] = "2000";
+            env["REDHEX_WINDOW_IDLE_MS"] = "3500";
+            env["REDHEX_CARD_WINDOW_IDLE_MS"] = "30000";
+            env["REDHEX_READ_KEEP_MB"] = "32";
+            env["REDHEX_SEND_SPARE_MB"] = "128";
+            env["REDHEX_SCRATCH_SPARE_MB"] = "128";
+        }
+        else if (hw.RamGb > 0)
+        {
+            env["REDHEX_FILE_PHYSICAL"] = hw.RamGb < 24.0 ? "1" : "0";
+            env["REDHEX_LIST_IDLE_MOST"] = "128";
+            env["REDHEX_LIST_IDLE_TRIM_S"] = "30";
+            env["REDHEX_LATE_WAIT_LISTS"] = "128";
+            env["REDHEX_SNAPSHOT_POOL"] = "24";
+            env["REDHEX_STAGING_MAX_MB"] = "96";
+            env["REDHEX_STAGING_IDLE_MS"] = "1000";
+            env["REDHEX_WINDOW_IDLE_MS"] = "2000";
+            env["REDHEX_CARD_WINDOW_IDLE_MS"] = "30000";
+            env["REDHEX_READ_KEEP_MB"] = "8";
+            env["REDHEX_SEND_SPARE_MB"] = "128";
+            env["REDHEX_SCRATCH_SPARE_MB"] = "128";
+        }
+
+        int t = hw.LogicalCores;
+        env["REDHEX_PIPELINE_WORKERS"] = Math.Clamp(t / 4, 2, 6).ToString();
+        if (t >= 16)
+        {
+            env["REDHEX_THIN_THREADS"] = "8";
+            env["REDHEX_LAND_THREADS"] = "4";
+        }
+        else if (t >= 12)
+        {
+            env["REDHEX_THIN_THREADS"] = "6";
+        }
+        if (t < 12)
+        {
+            env["REDHEX_THIN_THREADS"] = "4";
+            env["REDHEX_LAND_THREADS"] = "2";
+            env["REDHEX_JOIN_PARTS"] = "12";
+        }
+        if (t <= 12)
+        {
+            env["REDHEX_HELPER_PRIORITY"] = "0";
+            env["REDHEX_SUBMIT_FRAMES"] = "1";
+        }
+
+        // Re-apply explicit profile intent over auto hardware tiering where the profile specifically picks it.
+        if (profileKey == "low_commit")
+            env["REDHEX_FILE_PHYSICAL"] = "1";
+        else if (profileKey == "wave13_fps")
+        {
+            env["REDHEX_HEAP_RECHECK"] = "0";
+            env["REDHEX_PIPELINE_WAIT_MS"] = "16";
+            env["REDHEX_LANE_CORE"] = "1";
+            env["REDHEX_THIN_THREADS"] = "6";
+            env["REDHEX_WC_KEEP_STORES"] = "1";
+        }
+        else if (profileKey == "safe")
+        {
+            env["REDHEX_FILE_PHYSICAL"] = "1";
+            env["REDHEX_PIPELINE_WORKERS"] = "2";
+            env["REDHEX_SUBMIT_FRAMES"] = "1";
+            env["REDHEX_HELPER_PRIORITY"] = "0";
+            env["REDHEX_JOIN_PARTS"] = "12";
+        }
+    }
+
+    public static bool IsValidTestVariableKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            key.Trim(),
+            @"^(?:(?:REDHEX|MIMALLOC)_[A-Za-z0-9_]+|RUST_LOG)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    public static (Dictionary<string, string> Valid, List<string> Invalid) ParseExtraSwitches(string? raw)
+    {
+        var valid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var invalid = new List<string>();
+        if (string.IsNullOrWhiteSpace(raw))
+            return (valid, invalid);
+
+        foreach (var part in raw.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = part.Trim();
+            if (trimmed.Length == 0) continue;
+            var m = System.Text.RegularExpressions.Regex.Match(
+                trimmed,
+                @"^([A-Za-z0-9_]+)=(.*)$");
+            if (m.Success && IsValidTestVariableKey(m.Groups[1].Value))
+                valid[m.Groups[1].Value] = m.Groups[2].Value.Trim();
+            else
+                invalid.Add(trimmed);
+        }
+        return (valid, invalid);
+    }
+
+    private static void ApplyTestVariables(
+        Dictionary<string, string> env,
+        IReadOnlyList<TestVariable>? testVariables,
+        List<string> invalid)
+    {
+        if (testVariables == null || testVariables.Count == 0) return;
+        foreach (var item in testVariables)
+        {
+            if (!item.Enabled) continue;
+            var key = (item.Key ?? "").Trim();
+            if (!IsValidTestVariableKey(key))
+            {
+                if (!string.IsNullOrEmpty(key))
+                    invalid.Add($"{key}={item.Value}");
+                continue;
+            }
+            env[key] = (item.Value ?? "").Trim();
+        }
+    }
+
+    private static (Dictionary<string, string> Valid, List<string> Invalid) ApplyExtraSwitches(
+        Dictionary<string, string> env,
+        string? raw)
+    {
+        var parsed = ParseExtraSwitches(raw);
+        foreach (var kv in parsed.Valid)
+            env[kv.Key] = kv.Value;
+        return parsed;
     }
 
     /// <summary>Display choices offered on Home (same keys as RedHex.ps1's pickers).</summary>
     public static readonly string[] Resolutions = { "auto", "1080p", "1440p", "4k" };
     public static readonly string[] Upscalers = { "auto", "fsr4", "fsr3", "off" };
     public static readonly string[] FrameGenModes = { "auto", "fsr3", "fsr4" };
+    public static readonly string[] Qualities = { "auto", "high", "medium", "low" };
+    public static readonly string[] Consoles = { "auto", "series-s", "series-x" };
+    public static readonly string[] FrameRates = { "locked30", "uncapped" };
+    public static readonly string[] UpscaleQualities = { "performance", "balanced", "quality" };
+    public static readonly string[] RayTracingModes = { "off", "software" };
+    public static readonly string[] WindowModes = { "borderless", "windowed" };
+    public static readonly string[] UltrawideModes = { "auto", "off" };
 
     /// <summary>
     /// Applies the Home display choices after the invariants, mirroring RedHex.ps1:
@@ -191,6 +563,8 @@ public static class EnvCatalog
         // The folders chosen in storage.ini win over an older profiles.json's {root}\cache and {root}\data.
         env["REDHEX_CACHE_DIR"] = cacheDir;
         env["REDHEX_DATA_DIR"] = dataDir;
+        if (rootDir != RootToken)
+            env["REDHEX_FIDELITYFX_DIR"] = ProcessRunner.FidelityFxDir(rootDir);
         env["REDHEX_FIDELITYFX_FRAMEGEN"] = prefs.FrameGen ? "1" : "0";
         return env;
     }
@@ -202,12 +576,13 @@ public static class EnvCatalog
         string dataDir,
         LauncherPrefs prefs)
     {
+        var ffxDir = rootDir == RootToken ? Path.Combine(rootDir, "fidelityfx") : ProcessRunner.FidelityFxDir(rootDir);
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["REDHEX_GAME_DIR"] = gameDir,
             ["REDHEX_CACHE_DIR"] = cacheDir,
             ["REDHEX_DATA_DIR"] = dataDir,
-            ["REDHEX_FIDELITYFX_DIR"] = Path.Combine(rootDir, "fidelityfx"),
+            ["REDHEX_FIDELITYFX_DIR"] = ffxDir,
             ["REDHEX_LOG"] = "info",
             ["REDHEX_LOG_FILE"] = Path.Combine(rootDir, "logs", "last_run.log"),
 
@@ -219,6 +594,7 @@ public static class EnvCatalog
             ["REDHEX_SCALAR_SPLITS"] = "0",
             ["REDHEX_COMPUTE_WAIT_MS"] = "5000",
             ["REDHEX_COMPUTE_LATE_WAIT_MS"] = "400",
+            ["REDHEX_PIPELINE_WAIT_MS"] = "16",
             ["REDHEX_SKIP_PIPELINES"] = "240cb516c1af0bc3",
 
             // Frame Generation (independent checkbox)
@@ -229,7 +605,7 @@ public static class EnvCatalog
             ["REDHEX_VSYNC"] = "0",
             ["REDHEX_FRAME_INTERVAL_MS"] = "16.667",
 
-            // Official Balanced 16 GB block (exact parity with RedHex presets)
+            // Official Balanced block (parity with RedHex.ps1 $Base)
             ["REDHEX_HELPER_PRIORITY"] = "1",
             ["REDHEX_SUBMIT_FRAMES"] = "2",
             ["REDHEX_CARD_STEPS"] = "2",
@@ -261,6 +637,7 @@ public static class EnvCatalog
             ["REDHEX_HOLES_ONCE"] = "30",
             ["REDHEX_FILE_CACHE"] = "1",
             ["REDHEX_WC_NO_BACK"] = "1",
+            ["REDHEX_WC_KEEP_STORES"] = "1",
             ["REDHEX_CLOSED_PLAN"] = "1",
             ["REDHEX_PORT_JOURNAL"] = "1",
             ["REDHEX_PORT_GUARD"] = "1",
@@ -275,7 +652,7 @@ public static class EnvCatalog
             ["REDHEX_SEGMENT_TIGHT"] = "92",
             ["REDHEX_STAGING_IDLE_MS"] = "1500",
             ["REDHEX_WINDOW_IDLE_MS"] = "2500",
-            ["REDHEX_SCRATCH_SPARE_MB"] = "16",
+            ["REDHEX_SCRATCH_SPARE_MB"] = "128",
             ["REDHEX_READ_KEEP_MB"] = "16",
             ["REDHEX_WAIT_RESIDENT"] = "textures",
             ["REDHEX_KEEP_FREED"] = "0",
@@ -288,9 +665,21 @@ public static class EnvCatalog
             ["REDHEX_FILE_PHYSICAL"] = "auto",
             ["REDHEX_STAGING_BAR"] = "0",
             ["REDHEX_SEND_BAR"] = "0",
+            ["REDHEX_VIEW_HEAP_BITS"] = "22",
             ["REDHEX_KBM_PC"] = "1",
             ["REDHEX_PANEL"] = "1",
-            ["REDHEX_PANEL_POS"] = "top-right"
+            ["REDHEX_PANEL_POS"] = "top-right",
+            ["REDHEX_PORT_CONSTANTS"] = "1",
+            ["REDHEX_PORT_ALL"] = "1",
+            ["REDHEX_CARD_BUFFERS_MIN_MB"] = "1",
+            ["REDHEX_WINDOW_KB"] = "512",
+            ["REDHEX_PORT_CBV"] = "1",
+            ["REDHEX_FSR_4K"] = "performance",
+            ["REDHEX_FILL_TITLE"] = "2",
+            ["REDHEX_WINDOWS_BAR_MB"] = "1024",
+            ["REDHEX_CARD_WINDOWS_MB"] = "2560",
+            ["MIMALLOC_PURGE_DELAY"] = "0",
+            ["MIMALLOC_ARENA_EAGER_COMMIT"] = "0"
         };
     }
 
@@ -491,8 +880,9 @@ public static class EnvCatalog
 
     private static string RequireSwitch(string key)
     {
-        if (!key.StartsWith("REDHEX_", StringComparison.Ordinal))
-            throw new InvalidDataException($"'{key}' is not a REDHEX_ switch");
+        if (!key.StartsWith("REDHEX_", StringComparison.Ordinal) &&
+            !key.StartsWith("MIMALLOC_", StringComparison.Ordinal))
+            throw new InvalidDataException($"'{key}' is not a REDHEX_ or MIMALLOC_ switch");
         return key;
     }
 
@@ -620,7 +1010,7 @@ public static class EnvCatalog
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         }).Replace("\r\n", "\n") + "\n";
 
-    public static string ExportAsBat(Dictionary<string, string> env)
+    public static string ExportAsBat(Dictionary<string, string> env, string console = "series-s")
     {
         var sb = new StringBuilder();
         sb.AppendLine("@echo off");
@@ -630,6 +1020,7 @@ public static class EnvCatalog
         sb.AppendLine("if \"%ROOT:~-1%\"==\"\\\" set \"ROOT=%ROOT:~0,-1%\"");
         sb.AppendLine("call \"%ROOT%\\config.bat\"");
         sb.AppendLine("for /f \"delims==\" %%V in ('set REDHEX_ 2^>nul') do set \"%%V=\"");
+        sb.AppendLine("for /f \"delims==\" %%V in ('set MIMALLOC_ 2^>nul') do set \"%%V=\"");
         foreach (var kv in env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (kv.Key.Equals("REDHEX_GAME_DIR", StringComparison.OrdinalIgnoreCase))
@@ -643,7 +1034,7 @@ public static class EnvCatalog
         }
         sb.AppendLine("pushd \"%ROOT%\"");
         sb.AppendLine("set \"RUNTIME=%ROOT%\\redhex.exe\"");
-        sb.AppendLine("start \"\" /WAIT /B \"%RUNTIME%\" run --console series-s \"%GAME_EXE%\" --execute");
+        sb.AppendLine($"start \"\" /WAIT /B \"%RUNTIME%\" run --console {(string.IsNullOrWhiteSpace(console) ? "series-s" : console)} \"%GAME_EXE%\" --execute");
         sb.AppendLine("popd");
         sb.AppendLine("pause");
         return sb.ToString();
