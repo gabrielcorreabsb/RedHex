@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- Pin the packages the launcher already resolved from the local cache, so
+         `dotnet test` never needs a feed. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1"/>
+    <PackageReference Include="xunit" Version="2.9.3"/>
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\launcher\RedHexLauncher.csproj"/>
+  </ItemGroup>
+
+  <!-- Hand-written fixtures only: sample logs and CSVs typed by a person, never
+       captured from a game (docs/asset-policy.md). -->
+  <ItemGroup>
+    <None Update="Fixtures\**\*.txt" CopyToOutputDirectory="PreserveNewest"/>
+    <None Update="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

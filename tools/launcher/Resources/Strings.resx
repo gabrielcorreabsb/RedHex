@@ -1,0 +1,1636 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <data name="Preflight_Title" xml:space="preserve">
+    <value>Pre-flight checklist</value>
+  </data>
+  <data name="Preflight_Subtitle" xml:space="preserve">
+    <value>Measured runs need every row green. A red row blocks Launch unless you tick the override below, and the override is written into the run card.</value>
+  </data>
+  <data name="Preflight_RunAnyway" xml:space="preserve">
+    <value>Run anyway (invalid for measurements)</value>
+  </data>
+  <data name="Preflight_BlockedBy" xml:space="preserve">
+    <value>Blocked by {0}</value>
+  </data>
+  <data name="Preflight_AllGreen" xml:space="preserve">
+    <value>All rows green. This run is valid for measurements.</value>
+  </data>
+  <data name="Preflight_Warnings" xml:space="preserve">
+    <value>{0} row(s) need a check. Launch stays available.</value>
+  </data>
+  <data name="Preflight_StatusGreen" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Preflight_StatusAmber" xml:space="preserve">
+    <value>Check</value>
+  </data>
+  <data name="Preflight_StatusRed" xml:space="preserve">
+    <value>Blocked</value>
+  </data>
+  <data name="Preflight_Recheck" xml:space="preserve">
+    <value>Re-check</value>
+  </data>
+  <data name="Preflight_RunAnywayHint" xml:space="preserve">
+    <value>A red row stops Launch. The tick is recorded in the run card, and a report built from an overridden run says so.</value>
+  </data>
+
+  <data name="Preflight_Label_Cpu" xml:space="preserve">
+    <value>CPU and AVX2</value>
+  </data>
+  <data name="Preflight_Label_Gpu" xml:space="preserve">
+    <value>AMD GPU and Adrenalin driver</value>
+  </data>
+  <data name="Preflight_Label_ReBar" xml:space="preserve">
+    <value>Resizable BAR</value>
+  </data>
+  <data name="Preflight_Label_Memory" xml:space="preserve">
+    <value>Pagefile and free commit</value>
+  </data>
+  <data name="Preflight_Label_ShaderCache" xml:space="preserve">
+    <value>Shader cache for this runtime build</value>
+  </data>
+  <data name="Preflight_Label_Processes" xml:space="preserve">
+    <value>No runtime or build tool running</value>
+  </data>
+  <data name="Preflight_Label_GameMode" xml:space="preserve">
+    <value>Game Mode and HAGS</value>
+  </data>
+  <data name="Preflight_Label_RuntimeFiles" xml:space="preserve">
+    <value>Runtime files and SHA-256</value>
+  </data>
+
+  <data name="Preflight_Hint_CpuOk" xml:space="preserve">
+    <value>AVX2 present. Nothing to do.</value>
+  </data>
+  <data name="Preflight_Hint_CpuMissing" xml:space="preserve">
+    <value>This CPU has no AVX2. The series binaries need it; there is no launcher-side fix.</value>
+  </data>
+  <data name="Preflight_Hint_GpuOk" xml:space="preserve">
+    <value>AMD RDNA2 or newer with a driver version. Nothing to do.</value>
+  </data>
+  <data name="Preflight_Hint_GpuNoAmd" xml:space="preserve">
+    <value>Install an AMD RDNA2+ card, or use the community NVIDIA fork. This build cannot run here.</value>
+  </data>
+  <data name="Preflight_Hint_GpuRdna1" xml:space="preserve">
+    <value>RDNA1 and older lack DX12 Ultimate mesh shaders. Use an RX 6000 or newer card.</value>
+  </data>
+  <data name="Preflight_Hint_GpuNoDriver" xml:space="preserve">
+    <value>Update Adrenalin so the display driver reports a version, then re-run this check.</value>
+  </data>
+  <data name="Preflight_Hint_ReBarUnknown" xml:space="preserve">
+    <value>Not detectable from Windows without guessing. Confirm in Adrenalin (Performance, Tuning) or GPU-Z (Resizable BAR), then note it in the report.</value>
+  </data>
+  <data name="Preflight_Hint_MemoryOk" xml:space="preserve">
+    <value>Commit headroom is above the 16 GB floor. Nothing to do.</value>
+  </data>
+  <data name="Preflight_Hint_MemoryLow" xml:space="preserve">
+    <value>Less than 16 GB left to commit. Close browsers, raise the pagefile in Tools, or pick Low-Commit NVMe before measuring.</value>
+  </data>
+  <data name="Preflight_Hint_ShaderWarm" xml:space="preserve">
+    <value>This runtime build was warmed. Nothing to do.</value>
+  </data>
+  <data name="Preflight_Hint_ShaderStale" xml:space="preserve">
+    <value>The cache belongs to another runtime build. Warm shaders now before the first measured run.</value>
+  </data>
+  <data name="Preflight_Hint_ShaderCold" xml:space="preserve">
+    <value>No successful warm recorded. Click Warm shaders now, play once, then warm again.</value>
+  </data>
+  <data name="Preflight_Hint_ProcClear" xml:space="preserve">
+    <value>Only one process may use the GPU at a time (heavy.lock). Nothing to do.</value>
+  </data>
+  <data name="Preflight_Hint_ProcRunning" xml:space="preserve">
+    <value>Close {0} and wait for it to exit fully. Only one process may use the GPU at a time (heavy.lock), so launching now would corrupt the measurement.</value>
+  </data>
+  <data name="Preflight_Hint_GameModeInfo" xml:space="preserve">
+    <value>Informational only. Game Mode on and HAGS on are the usual measurement defaults; record any change in the report.</value>
+  </data>
+  <data name="Preflight_Hint_FilesVerified" xml:space="preserve">
+    <value>Every listed runtime file matches its recorded SHA-256. Nothing to do.</value>
+  </data>
+  <data name="Preflight_Hint_FilesUnverified" xml:space="preserve">
+    <value>No release-manifest.json or SHA256SUMS.txt entry for this runtime. Record the SHA-256 in the report; do not treat the run as build-verified.</value>
+  </data>
+  <data name="Preflight_Hint_FilesMismatch" xml:space="preserve">
+    <value>A runtime file does not match its recorded SHA-256. Re-extract the official release before measuring.</value>
+  </data>
+  <data name="Preflight_Hint_FilesMissing" xml:space="preserve">
+    <value>A runtime file the manifest lists is absent. Re-extract the official release before measuring.</value>
+  </data>
+
+  <data name="Cache_WarmNow" xml:space="preserve">
+    <value>Warm shaders now</value>
+  </data>
+  <data name="Cache_WarmDone" xml:space="preserve">
+    <value>Shader cache recorded for this runtime build.</value>
+  </data>
+  <data name="Cache_WarmFailed" xml:space="preserve">
+    <value>Warm shaders did not finish cleanly (exit code {0}); the cache is not recorded.</value>
+  </data>
+
+  <data name="Smoke_Title" xml:space="preserve">
+    <value>Smoke</value>
+  </data>
+  <data name="Smoke_Intro" xml:space="preserve">
+    <value>Alternating A/B measurement on the fixed scenario. Each run drops its first {0} s, runs wait for a full process exit, and frame generation is reported apart from native FPS.</value>
+  </data>
+  <data name="Smoke_ConfigA" xml:space="preserve">
+    <value>Configuration A</value>
+  </data>
+  <data name="Smoke_ConfigB" xml:space="preserve">
+    <value>Configuration B</value>
+  </data>
+  <data name="Smoke_RunsPerConfig" xml:space="preserve">
+    <value>Runs per configuration</value>
+  </data>
+  <data name="Smoke_SkipSeconds" xml:space="preserve">
+    <value>Warm-up dropped (s)</value>
+  </data>
+  <data name="Smoke_PhaseIdle" xml:space="preserve">
+    <value>Idle</value>
+  </data>
+  <data name="Smoke_PhaseOnFoot" xml:space="preserve">
+    <value>On foot</value>
+  </data>
+  <data name="Smoke_PhaseDriving" xml:space="preserve">
+    <value>Driving</value>
+  </data>
+  <data name="Smoke_PhaseDone" xml:space="preserve">
+    <value>Route finished</value>
+  </data>
+  <data name="Smoke_Start" xml:space="preserve">
+    <value>Start A/B</value>
+  </data>
+  <data name="Smoke_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Smoke_Countdown" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Smoke_RunStatus" xml:space="preserve">
+    <value>Run {0} of {1}: configuration {2}</value>
+  </data>
+  <data name="Smoke_IdleStatus" xml:space="preserve">
+    <value>Ready. Pick two configurations and start.</value>
+  </data>
+  <data name="Smoke_Summary" xml:space="preserve">
+    <value>Summary</value>
+  </data>
+  <data name="Smoke_Native" xml:space="preserve">
+    <value>Native FPS (frame generation off)</value>
+  </data>
+  <data name="Smoke_Displayed" xml:space="preserve">
+    <value>Displayed FPS (frame generation on)</value>
+  </data>
+  <data name="Smoke_MixedNotice" xml:space="preserve">
+    <value>Configurations differ in frame generation; the two blocks are reported separately and never averaged together.</value>
+  </data>
+  <data name="Smoke_VerdictNoise" xml:space="preserve">
+    <value>No measurable gain (within noise)</value>
+  </data>
+  <data name="Smoke_VerdictDelta" xml:space="preserve">
+    <value>{0} {1} by {2:0.0}% (outside the run-to-run spread)</value>
+  </data>
+  <data name="Smoke_ExportReport" xml:space="preserve">
+    <value>Export report</value>
+  </data>
+  <data name="Smoke_ReportWritten" xml:space="preserve">
+    <value>Report written: {0}</value>
+  </data>
+  <data name="Smoke_PresentMonAsk" xml:space="preserve">
+    <value>PresentMon was found at {0}. Start it elevated for every run? PresentMon needs Administrator, and its CSV stays in the run folder.</value>
+  </data>
+  <data name="Smoke_NeedConfig" xml:space="preserve">
+    <value>Pick two configurations first.</value>
+  </data>
+  <data name="Smoke_NoMetrics" xml:space="preserve">
+    <value>No frame times were produced for this run. Check that the runtime wrote its log and frame-time CSV into the run folder.</value>
+  </data>
+  <data name="Smoke_PhasesTitle" xml:space="preserve">
+    <value>Route phases (s): idle, on foot, driving</value>
+  </data>
+
+  <data name="Classifier_Title" xml:space="preserve">
+    <value>Post-run findings</value>
+  </data>
+  <data name="Classifier_None" xml:space="preserve">
+    <value>No known failure pattern in the last run log.</value>
+  </data>
+  <data name="Classifier_RulesMissing" xml:space="preserve">
+    <value>The classifier rules table was not found; findings are unavailable.</value>
+  </data>
+  <data name="Storage_Title" xml:space="preserve">
+    <value>Storage folders</value>
+  </data>
+  <data name="Storage_Intro" xml:space="preserve">
+    <value>Where the shader cache and your saves live. Keep them outside the release folder so a new version finds them. Default: %LOCALAPPDATA%\redhex. Saved in storage.ini, which RedHex Launcher.cmd also reads.</value>
+  </data>
+  <data name="Storage_CacheLabel" xml:space="preserve">
+    <value>Shader cache</value>
+  </data>
+  <data name="Storage_DataLabel" xml:space="preserve">
+    <value>Saves and data</value>
+  </data>
+  <data name="Storage_Browse" xml:space="preserve">
+    <value>Choose...</value>
+  </data>
+  <data name="Storage_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Storage_Defaults" xml:space="preserve">
+    <value>Use defaults</value>
+  </data>
+  <data name="Storage_CloseGame" xml:space="preserve">
+    <value>Close the game before changing folders.</value>
+  </data>
+  <data name="Storage_Saved" xml:space="preserve">
+    <value>Saved. The next launch and Warm Shaders use these folders; existing files were not moved.</value>
+  </data>
+
+  <data name="Settings_LanguageSection" xml:space="preserve">
+    <value>Launcher Language</value>
+  </data>
+  <data name="Settings_LanguageLabel" xml:space="preserve">
+    <value>Interface language</value>
+  </data>
+  <data name="Settings_LanguageAuto" xml:space="preserve">
+    <value>Automatic (Windows language)</value>
+  </data>
+  <data name="Settings_LanguageRestartHint" xml:space="preserve">
+    <value>Restart the launcher to apply the new language everywhere.</value>
+  </data>
+  <data name="Settings_LanguageRestartNow" xml:space="preserve">
+    <value>Restart launcher</value>
+  </data>
+
+  <data name="Common_YesLower" xml:space="preserve">
+    <value>yes</value>
+  </data>
+  <data name="Common_NoLower" xml:space="preserve">
+    <value>no</value>
+  </data>
+  <data name="Common_Browse" xml:space="preserve">
+    <value>Browse...</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Common_OpenLink" xml:space="preserve">
+    <value>Open link</value>
+  </data>
+  <data name="Common_SelectGameExeTitle" xml:space="preserve">
+    <value>Select unpacked console title executable</value>
+  </data>
+  <data name="Common_ExeFileFilter" xml:space="preserve">
+    <value>Executable files (*.exe)|*.exe|All files (*.*)|*.*</value>
+  </data>
+
+  <data name="Wizard_WindowTitle" xml:space="preserve">
+    <value>RedHex — First-Run Setup</value>
+  </data>
+  <data name="Wizard_Title" xml:space="preserve">
+    <value>First-Run Setup</value>
+  </data>
+  <data name="Wizard_Subtitle" xml:space="preserve">
+    <value>Pick your unpacked console title executable once. Always start from this launcher — never run the title .exe directly.</value>
+  </data>
+  <data name="Wizard_Step1Title" xml:space="preserve">
+    <value>1. Runtime folder check</value>
+  </data>
+  <data name="Wizard_Step2Title" xml:space="preserve">
+    <value>2. Hardware check</value>
+  </data>
+  <data name="Wizard_Step3Title" xml:space="preserve">
+    <value>3. Select unpacked console title executable</value>
+  </data>
+  <data name="Wizard_Step3Hint" xml:space="preserve">
+    <value>Point to the .exe inside the full unpacked folder (must contain MicrosoftGame.config). Do not select redhex.exe or the launcher.</value>
+  </data>
+  <data name="Wizard_FooterNote" xml:space="preserve">
+    <value>Writes config.bat and launcher_prefs.bat in UTF-8 (no BOM).</value>
+  </data>
+  <data name="Wizard_SaveAndContinue" xml:space="preserve">
+    <value>Save and Continue</value>
+  </data>
+  <data name="Wizard_StatusOk" xml:space="preserve">
+    <value>OK — {0}</value>
+  </data>
+
+  <data name="BugReport_WindowTitle" xml:space="preserve">
+    <value>RedHex — Report a Bug (Offline Sanitized Export)</value>
+  </data>
+  <data name="BugReport_Title" xml:space="preserve">
+    <value>Report a Bug</value>
+  </data>
+  <data name="BugReport_Subtitle" xml:space="preserve">
+    <value>No silent telemetry, ever. Personal paths, usernames, PC name, IP addresses, emails, and tokens are stripped before preview. Nothing leaves your machine unless you save and share the zip yourself.</value>
+  </data>
+  <data name="BugReport_WhatLabel" xml:space="preserve">
+    <value>What happened? (required)</value>
+  </data>
+  <data name="BugReport_SceneLabel" xml:space="preserve">
+    <value>Where / which scene? (e.g. city street, beach sand, open water, menu)</value>
+  </data>
+  <data name="BugReport_ReproLabel" xml:space="preserve">
+    <value>Can you reproduce it?</value>
+  </data>
+  <data name="BugReport_ReproYes" xml:space="preserve">
+    <value>yes</value>
+  </data>
+  <data name="BugReport_ReproSometimes" xml:space="preserve">
+    <value>sometimes</value>
+  </data>
+  <data name="BugReport_ReproOnce" xml:space="preserve">
+    <value>once</value>
+  </data>
+  <data name="BugReport_ReproNotSure" xml:space="preserve">
+    <value>not sure</value>
+  </data>
+  <data name="BugReport_NativeFpsLabel" xml:space="preserve">
+    <value>Native FPS you saw (optional)</value>
+  </data>
+  <data name="BugReport_FgFpsLabel" xml:space="preserve">
+    <value>Frame-Gen FPS you saw (optional)</value>
+  </data>
+  <data name="BugReport_UsedLauncher" xml:space="preserve">
+    <value>Launched with RedHex Launcher</value>
+  </data>
+  <data name="BugReport_ScreenshotLabel" xml:space="preserve">
+    <value>Attach screenshot (optional — press F3 first so the overlay is visible)</value>
+  </data>
+  <data name="BugReport_PickImage" xml:space="preserve">
+    <value>Pick image...</value>
+  </data>
+  <data name="BugReport_ScreenshotWarning" xml:space="preserve">
+    <value>Note: images are not auto-redacted. Crop or avoid showing desktop filenames before attaching.</value>
+  </data>
+  <data name="BugReport_PreviewTitle" xml:space="preserve">
+    <value>Sanitization Preview — Review before saving</value>
+  </data>
+  <data name="BugReport_PreviewJsonTitle" xml:space="preserve">
+    <value>report.json (sanitized)</value>
+  </data>
+  <data name="BugReport_PreviewLogTitle" xml:space="preserve">
+    <value>logs/last_run.redacted.log (last 250 lines + errors, sanitized)</value>
+  </data>
+  <data name="BugReport_BackToForm" xml:space="preserve">
+    <value>Back to form</value>
+  </data>
+  <data name="BugReport_PreviewButton" xml:space="preserve">
+    <value>Preview Sanitized Package</value>
+  </data>
+  <data name="BugReport_SendDisabled" xml:space="preserve">
+    <value>Send to inbox (Coming later)</value>
+  </data>
+  <data name="BugReport_SaveZip" xml:space="preserve">
+    <value>Save zip to disk</value>
+  </data>
+  <data name="BugReport_PickImageTitle" xml:space="preserve">
+    <value>Attach optional screenshot</value>
+  </data>
+  <data name="BugReport_ImageFileFilter" xml:space="preserve">
+    <value>Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*</value>
+  </data>
+  <data name="BugReport_MissingWhatMessage" xml:space="preserve">
+    <value>Please describe what happened before building the diagnostics package.</value>
+  </data>
+  <data name="BugReport_RemovedPrefix" xml:space="preserve">
+    <value>Removed: {0}</value>
+  </data>
+  <data name="BugReport_SaveZipTitle" xml:space="preserve">
+    <value>Save sanitized bug report zip</value>
+  </data>
+  <data name="BugReport_ZipFileFilter" xml:space="preserve">
+    <value>Zip archives (*.zip)|*.zip</value>
+  </data>
+  <data name="BugReport_SavedMessage" xml:space="preserve">
+    <value>Saved sanitized diagnostics zip:
+{0}
+
+You can attach this zip when posting a report in the project's community thread.</value>
+  </data>
+
+  <data name="App_WindowTitle" xml:space="preserve">
+    <value>RedHex Launcher</value>
+  </data>
+  <data name="App_LauncherSubtitle" xml:space="preserve">
+    <value>Launcher</value>
+  </data>
+
+  <data name="Wave_Placeholder" xml:space="preserve">
+    <value>Wave —</value>
+  </data>
+  <data name="Wave_CheckingSha" xml:space="preserve">
+    <value>Checking SHA-256...</value>
+  </data>
+  <data name="Wave_Title" xml:space="preserve">
+    <value>Wave {0}</value>
+  </data>
+  <data name="Wave_Unknown" xml:space="preserve">
+    <value>Wave unknown</value>
+  </data>
+  <data name="Wave_Missing" xml:space="preserve">
+    <value>missing</value>
+  </data>
+  <data name="Wave_ShaVerified" xml:space="preserve">
+    <value>SHA verified</value>
+  </data>
+  <data name="Wave_ShaMismatch" xml:space="preserve">
+    <value>SHA mismatch</value>
+  </data>
+  <data name="Wave_ShaShort" xml:space="preserve">
+    <value>SHA {0}</value>
+  </data>
+  <data name="Wave_UnknownValue" xml:space="preserve">
+    <value>unknown</value>
+  </data>
+
+  <data name="Nav_FirstRunSetup" xml:space="preserve">
+    <value>First-Run Setup...</value>
+  </data>
+  <data name="Nav_ReportBug" xml:space="preserve">
+    <value>Report a Bug</value>
+  </data>
+  <data name="Nav_Home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Nav_Settings" xml:space="preserve">
+    <value>Settings &amp; Customizer</value>
+  </data>
+  <data name="Nav_Tools" xml:space="preserve">
+    <value>Tools</value>
+  </data>
+  <data name="Nav_About" xml:space="preserve">
+    <value>About &amp; Wave</value>
+  </data>
+
+  <data name="Home_Title" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Home_Subtitle" xml:space="preserve">
+    <value>Always launch from here — never run the game executable directly. Reference (RX 9060 XT + 7800X3D): ~31 FPS native, 62-63 FPS with frame generation.</value>
+  </data>
+  <data name="Home_TargetExeTitle" xml:space="preserve">
+    <value>Target Console Executable (config.bat)</value>
+  </data>
+  <data name="Home_ProfileTitle" xml:space="preserve">
+    <value>Performance Profile</value>
+  </data>
+  <data name="Home_FrameGenCheck" xml:space="preserve">
+    <value>Enable AMD FidelityFX Frame Generation (HUDLess 2x)</value>
+  </data>
+  <data name="Home_FrameGenHint" xml:space="preserve">
+    <value>Doubles displayed frames only. Native FPS is unchanged. Uncheck for pure native benchmarking or 8 GB VRAM troubleshooting.</value>
+  </data>
+  <data name="Home_SkipIntroCheck" xml:space="preserve">
+    <value>Skip startup intro videos (REDHEX_SKIP_INTRO=1)</value>
+  </data>
+  <data name="Home_SkipIntroHint" xml:space="preserve">
+    <value>Fast-forwards startup Bink clips to their last frame before 3D gameplay starts. Leaves in-game cutscenes and videos untouched.</value>
+  </data>
+  <data name="Home_ShowConsoleCheck" xml:space="preserve">
+    <value>Show runtime console window while playing</value>
+  </data>
+  <data name="Home_Launch" xml:space="preserve">
+    <value>Launch</value>
+  </data>
+  <data name="Home_WarmShaders" xml:space="preserve">
+    <value>Warm Shaders</value>
+  </data>
+  <data name="Home_StatusReady" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="Home_OpenLogs" xml:space="preserve">
+    <value>Open Logs</value>
+  </data>
+  <data name="Home_ControlsHint" xml:space="preserve">
+    <value>Controls: F2 or ~ toggles mouse-look | F3 toggles the native/FG performance HUD. On first run or new shaders, wait until the top-center shader banner finishes.</value>
+  </data>
+  <data name="Home_FindingsDefault" xml:space="preserve">
+    <value>Checked after every launch. Known failure patterns point at the log line and what to do about it.</value>
+  </data>
+  <data name="Home_BlockedPrefix" xml:space="preserve">
+    <value>Blocked: {0}</value>
+  </data>
+  <data name="Home_BlockedChecklistFallback" xml:space="preserve">
+    <value>the pre-flight checklist</value>
+  </data>
+  <data name="Home_BlockedByPreflight" xml:space="preserve">
+    <value>Blocked by {0}. Fix the red rows, or tick "{1}" (the run card records it).</value>
+  </data>
+  <data name="Home_VerifiedReady" xml:space="preserve">
+    <value>Executable and runtime folder verified.</value>
+  </data>
+  <data name="Home_Launching" xml:space="preserve">
+    <value>Launching {0}...</value>
+  </data>
+  <data name="Home_RunCardError" xml:space="preserve">
+    <value>Could not write the run card: {0}</value>
+  </data>
+  <data name="Home_RunningStatus" xml:space="preserve">
+    <value>Running (PID {0}) — run card runs\{1}</value>
+  </data>
+  <data name="Home_ExitedClean" xml:space="preserve">
+    <value>Exited cleanly (code 0) after {0:0.0} min.{1}</value>
+  </data>
+  <data name="Home_LaunchFailed" xml:space="preserve">
+    <value>Launch failed: {0}</value>
+  </data>
+
+  <data name="About_Title" xml:space="preserve">
+    <value>About &amp; Wave Verification</value>
+  </data>
+  <data name="About_RuntimeIdentity" xml:space="preserve">
+    <value>Runtime Identity</value>
+  </data>
+  <data name="About_DetectedHardware" xml:space="preserve">
+    <value>Detected Hardware</value>
+  </data>
+  <data name="About_FpsTitle" xml:space="preserve">
+    <value>Native vs Frame-Generation FPS</value>
+  </data>
+  <data name="About_FpsBody" xml:space="preserve">
+    <value>Frame Generation doubles displayed frames only — native FPS is unchanged. Always report native FPS and FG FPS as two separate numbers. Reference bench (RX 9060 XT + Ryzen 7 7800X3D): ~31 FPS native, 62-63 FPS with frame generation.</value>
+  </data>
+  <data name="About_Footer" xml:space="preserve">
+    <value>License: GPL-3.0-or-later | No telemetry | No bundled game files | github.com/gabrielcorreabsb/RedHex</value>
+  </data>
+  <data name="About_Present" xml:space="preserve">
+    <value>present</value>
+  </data>
+  <data name="About_Missing" xml:space="preserve">
+    <value>missing</value>
+  </data>
+  <data name="About_RuntimeNotFound" xml:space="preserve">
+    <value>{0} not found</value>
+  </data>
+  <data name="About_ShaMatch" xml:space="preserve">
+    <value>MATCH</value>
+  </data>
+  <data name="About_ShaMismatch" xml:space="preserve">
+    <value>MISMATCH</value>
+  </data>
+  <data name="About_ShaNotChecked" xml:space="preserve">
+    <value>not checked / file missing</value>
+  </data>
+  <data name="About_WaveDetails" xml:space="preserve">
+    <value>Root folder : {0}
+Wave        : {1} ({2}, commit {3}, {4})
+WAVE.json   : {5}
+Catalog     : {6}
+Runtime SHA : {7}
+SHA256SUMS  : {8}</value>
+  </data>
+  <data name="About_HwDetails" xml:space="preserve">
+    <value>OS      : {0}
+CPU     : {1} ({2} threads, AVX2={3})
+GPU     : {4} ({5:0.#} GB VRAM, driver {6})
+RAM     : {7:0.#} GB physical | {8:0.#} GB free virtual | Pagefile {9} MB
+SAC     : {10}</value>
+  </data>
+
+  <data name="Profile_balanced_Title" xml:space="preserve">
+    <value>Balanced (Default, 12-16+ GB VRAM)</value>
+  </data>
+  <data name="Profile_balanced_Blurb" xml:space="preserve">
+    <value>Official 16 GB RAM / Auto-VRAM profile. Full safety shields, 4 pipeline workers, 4 thin threads.</value>
+  </data>
+  <data name="Profile_low_commit_Title" xml:space="preserve">
+    <value>Low-Commit NVMe (16 GB RAM / Small Pagefile)</value>
+  </data>
+  <data name="Profile_low_commit_Blurb" xml:space="preserve">
+    <value>Forces REDHEX_FILE_PHYSICAL=1 to keep commit low. Recommended on NVMe SSDs only.</value>
+  </data>
+  <data name="Profile_cbv_exp_Title" xml:space="preserve">
+    <value>Max FPS Experimental (PORT_CBV)</value>
+  </data>
+  <data name="Profile_cbv_exp_Blurb" xml:space="preserve">
+    <value>Enables experimental constant-buffer port (PORT_CBV=1, PLACE=1, SHADOW=2). Revert if graphical glitches occur.</value>
+  </data>
+  <data name="Profile_safe_Title" xml:space="preserve">
+    <value>Safe Mode (8-12 GB VRAM / Live-Budget Fit)</value>
+  </data>
+  <data name="Profile_safe_Blurb" xml:space="preserve">
+    <value>Verified 8 GB VRAM budgets (65% texture room, 2048 MB targets, 768 MB buffers). Pair with FG OFF when troubleshooting.</value>
+  </data>
+  <data name="Profile_wave13_fps_Title" xml:space="preserve">
+    <value>Wave 13 FPS Experimental (Opt-In)</value>
+  </data>
+  <data name="Profile_wave13_fps_Blurb" xml:space="preserve">
+    <value>Balanced plus HEAP_RECHECK=0, PIPELINE_WAIT_MS=16, LANE_CORE=1. Run Warm Shaders first so pipelines are ready.</value>
+  </data>
+
+  <data name="Settings_Cat_Display" xml:space="preserve">
+    <value>Display</value>
+  </data>
+  <data name="Settings_Cat_Startup" xml:space="preserve">
+    <value>Startup</value>
+  </data>
+  <data name="Settings_Cat_Overlay" xml:space="preserve">
+    <value>Overlay</value>
+  </data>
+  <data name="Settings_Cat_Memory" xml:space="preserve">
+    <value>Memory</value>
+  </data>
+  <data name="Settings_Cat_CPU" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Settings_Cat_Experimental" xml:space="preserve">
+    <value>Experimental</value>
+  </data>
+
+  <data name="Switch_REDHEX_FIDELITYFX_FRAMEGEN_Label" xml:space="preserve">
+    <value>AMD FidelityFX Frame Generation</value>
+  </data>
+  <data name="Switch_REDHEX_FIDELITYFX_FRAMEGEN_Summary" xml:space="preserve">
+    <value>Interpolates one displayed frame between each native frame. Doubles displayed FPS while native FPS stays unchanged.</value>
+  </data>
+  <data name="Switch_REDHEX_FIDELITYFX_FRAMEGEN_Impact" xml:space="preserve">
+    <value>Smoother motion; adds ~1 frame latency and ~300-400 MB VRAM. Turn OFF for pure native benchmarking or 8 GB VRAM troubleshooting.</value>
+  </data>
+  <data name="Switch_REDHEX_SKIP_INTRO_Label" xml:space="preserve">
+    <value>Skip startup intro videos</value>
+  </data>
+  <data name="Switch_REDHEX_SKIP_INTRO_Summary" xml:space="preserve">
+    <value>Fast-forwards pre-roll Bink boot clips right to their last frame before 3D world rendering begins.</value>
+  </data>
+  <data name="Switch_REDHEX_SKIP_INTRO_Impact" xml:space="preserve">
+    <value>Faster startup without touching game files. Automatically disables itself once the 3D world loads, leaving in-game videos untouched.</value>
+  </data>
+  <data name="Switch_REDHEX_VSYNC_Label" xml:space="preserve">
+    <value>VSync</value>
+  </data>
+  <data name="Switch_REDHEX_VSYNC_Summary" xml:space="preserve">
+    <value>Synchronizes presentation to monitor refresh rate.</value>
+  </data>
+  <data name="Switch_REDHEX_VSYNC_Impact" xml:space="preserve">
+    <value>Reduces screen tearing at the cost of extra input latency; Safe Mode defaults VSync ON.</value>
+  </data>
+  <data name="Switch_REDHEX_ALLOW_TEARING_Label" xml:space="preserve">
+    <value>Allow Tearing</value>
+  </data>
+  <data name="Switch_REDHEX_ALLOW_TEARING_Summary" xml:space="preserve">
+    <value>Permits DXGI_PRESENT_ALLOW_TEARING when VSync is off (lowest latency, VRR/FreeSync friendly).</value>
+  </data>
+  <data name="Switch_REDHEX_ALLOW_TEARING_Impact" xml:space="preserve">
+    <value>Minimal latency on FreeSync/VRR monitors.</value>
+  </data>
+  <data name="Switch_REDHEX_FRAMEGEN_HUDLESS_Label" xml:space="preserve">
+    <value>HUD-less Frame Generation</value>
+  </data>
+  <data name="Switch_REDHEX_FRAMEGEN_HUDLESS_Summary" xml:space="preserve">
+    <value>Passes the HUD-less backbuffer to FidelityFX Frame Generation to prevent UI ghosting.</value>
+  </data>
+  <data name="Switch_REDHEX_FRAMEGEN_HUDLESS_Impact" xml:space="preserve">
+    <value>Sharper minimap and HUD text when Frame Generation is ON.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_Label" xml:space="preserve">
+    <value>F3 Performance Overlay</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_Summary" xml:space="preserve">
+    <value>Shows the built-in RedHex telemetry HUD (native/FG FPS, frame-time graph, GPU/VRAM/RAM/CPU). Toggle anytime with F3.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_Impact" xml:space="preserve">
+    <value>Negligible overhead. The automatic shader-compilation banner appears whenever shaders compile even if F3 is hidden.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_POS_Label" xml:space="preserve">
+    <value>Overlay Corner</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_POS_Summary" xml:space="preserve">
+    <value>Selects which screen corner holds the F3 overlay.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_POS_Impact" xml:space="preserve">
+    <value>Defaults to top-right so top-left quest text stays clear.</value>
+  </data>
+  <data name="Switch_REDHEX_FILE_PHYSICAL_Label" xml:space="preserve">
+    <value>File-backed Physical Memory</value>
+  </data>
+  <data name="Switch_REDHEX_FILE_PHYSICAL_Summary" xml:space="preserve">
+    <value>Controls whether console physical memory backs onto a disk file instead of RAM commit (auto, 1=on, 0=off).</value>
+  </data>
+  <data name="Switch_REDHEX_FILE_PHYSICAL_Impact" xml:space="preserve">
+    <value>Setting 1 (Low-Commit NVMe) cuts Windows commit usage dramatically on 16 GB RAM PCs. Avoid 1 on slow SATA/HDD drives.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WORKERS_Label" xml:space="preserve">
+    <value>Shader Pipeline Workers</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WORKERS_Summary" xml:space="preserve">
+    <value>Number of background worker threads compiling host D3D12 pipelines.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WORKERS_Impact" xml:space="preserve">
+    <value>4 is balanced on 6-core CPUs. Lowering to 2 slows shader compilation noticeably; pre-warm with Warm Shaders instead.</value>
+  </data>
+  <data name="Switch_REDHEX_THIN_THREADS_Label" xml:space="preserve">
+    <value>Command-List Translation Threads</value>
+  </data>
+  <data name="Switch_REDHEX_THIN_THREADS_Summary" xml:space="preserve">
+    <value>Worker threads translating console draw lists in parallel.</value>
+  </data>
+  <data name="Switch_REDHEX_THIN_THREADS_Impact" xml:space="preserve">
+    <value>4 is default on 6-core CPUs; 6 may raise native FPS on 6C/12T or 8C+ CPUs.</value>
+  </data>
+  <data name="Switch_REDHEX_JOIN_PARTS_Label" xml:space="preserve">
+    <value>Joined List Parts</value>
+  </data>
+  <data name="Switch_REDHEX_JOIN_PARTS_Summary" xml:space="preserve">
+    <value>Controls how command list translation splits work across threads.</value>
+  </data>
+  <data name="Switch_REDHEX_JOIN_PARTS_Impact" xml:space="preserve">
+    <value>16 is default; 12 is used in Safe Mode.</value>
+  </data>
+  <data name="Switch_REDHEX_SUBMIT_FRAMES_Label" xml:space="preserve">
+    <value>Max In-Flight Submit Frames</value>
+  </data>
+  <data name="Switch_REDHEX_SUBMIT_FRAMES_Summary" xml:space="preserve">
+    <value>How many frames may be submitted ahead of the GPU.</value>
+  </data>
+  <data name="Switch_REDHEX_SUBMIT_FRAMES_Impact" xml:space="preserve">
+    <value>2 gives higher throughput; 1 reduces VRAM/latency in Safe Mode.</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_PRIORITY_Label" xml:space="preserve">
+    <value>Below-Normal Helper Priority</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_PRIORITY_Summary" xml:space="preserve">
+    <value>Runs background workers at below-normal OS priority so main render threads stay responsive.</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_PRIORITY_Impact" xml:space="preserve">
+    <value>Recommended ON on 6-core CPUs.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_DESCRIPTORS_Label" xml:space="preserve">
+    <value>Descriptor Write Hooks (Port #2)</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_DESCRIPTORS_Summary" xml:space="preserve">
+    <value>Intercepts console descriptor stores directly to avoid scanning full heaps.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_DESCRIPTORS_Impact" xml:space="preserve">
+    <value>Major CPU win in dense city scenes. Disabled only in Safe Mode troubleshooting.</value>
+  </data>
+  <data name="Switch_REDHEX_HEAP_RECHECK_Label" xml:space="preserve">
+    <value>Heap Recheck</value>
+  </data>
+  <data name="Switch_REDHEX_HEAP_RECHECK_Summary" xml:space="preserve">
+    <value>Re-checks descriptor heap entries for changes. Turning OFF (0) saves CPU in Wave 13 FPS profile.</value>
+  </data>
+  <data name="Switch_REDHEX_HEAP_RECHECK_Impact" xml:space="preserve">
+    <value>Part of Wave 13 FPS experimental profile.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Label" xml:space="preserve">
+    <value>Per-Frame Pipeline Wait Budget (ms)</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Summary" xml:space="preserve">
+    <value>How long a frame waits for an uncompiled pipeline before skipping the draw. Leave blank for default (500 ms), or 16 in Wave 13 FPS after warming shaders.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Impact" xml:space="preserve">
+    <value>Always run Warm Shaders first when using 16 ms so lighting shaders are already cached. Does NOT lower REDHEX_COMPUTE_WAIT_MS (stays 5000).</value>
+  </data>
+  <data name="Switch_REDHEX_LANE_CORE_Label" xml:space="preserve">
+    <value>Pin Presenting Lane Core</value>
+  </data>
+  <data name="Switch_REDHEX_LANE_CORE_Summary" xml:space="preserve">
+    <value>Pins the presenting/submitting lane thread to its own CPU core.</value>
+  </data>
+  <data name="Switch_REDHEX_LANE_CORE_Impact" xml:space="preserve">
+    <value>Part of Wave 13 FPS experimental profile.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_CBV_Label" xml:space="preserve">
+    <value>Experimental CBV Port</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_CBV_Summary" xml:space="preserve">
+    <value>Enables REDHEX_PORT_CBV=1, REDHEX_PORT_CBV_PLACE=1, REDHEX_PORT_CBV_SHADOW=2.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_CBV_Impact" xml:space="preserve">
+    <value>Can increase FPS on some scenes; disable if you see missing geometry or crashes.</value>
+  </data>
+
+  <data name="Settings_Subtitle" xml:space="preserve">
+    <value>Hover or click any setting to read what it does. Hard safety invariants (REDHEX_COMPUTE_WAIT_MS=5000, REDHEX_SCALAR_SPLITS=0, RDNA4 skip shield) stay protected.</value>
+  </data>
+  <data name="Settings_CustomEnable" xml:space="preserve">
+    <value>Apply custom overrides below on top of selected profile</value>
+  </data>
+  <data name="Settings_Group_DisplayOverlay" xml:space="preserve">
+    <value>Display &amp; Overlay</value>
+  </data>
+  <data name="Settings_Cust_Vsync" xml:space="preserve">
+    <value>VSync (REDHEX_VSYNC)</value>
+  </data>
+  <data name="Settings_Cust_Tearing" xml:space="preserve">
+    <value>Allow Tearing (REDHEX_ALLOW_TEARING)</value>
+  </data>
+  <data name="Settings_Cust_Hudless" xml:space="preserve">
+    <value>HUD-less Frame Generation (REDHEX_FRAMEGEN_HUDLESS)</value>
+  </data>
+  <data name="Settings_Cust_Overlay" xml:space="preserve">
+    <value>Show F3 Overlay on start (REDHEX_PANEL)</value>
+  </data>
+  <data name="Settings_Cust_OverlayCorner" xml:space="preserve">
+    <value>Overlay Corner</value>
+  </data>
+  <data name="Settings_Corner_TopRight" xml:space="preserve">
+    <value>Top-right</value>
+  </data>
+  <data name="Settings_Corner_TopLeft" xml:space="preserve">
+    <value>Top-left</value>
+  </data>
+  <data name="Settings_Corner_BottomRight" xml:space="preserve">
+    <value>Bottom-right</value>
+  </data>
+  <data name="Settings_Corner_BottomLeft" xml:space="preserve">
+    <value>Bottom-left</value>
+  </data>
+  <data name="Settings_Group_MemoryCpu" xml:space="preserve">
+    <value>Memory &amp; CPU</value>
+  </data>
+  <data name="Settings_Cust_FilePhysical" xml:space="preserve">
+    <value>File-Physical Memory (NVMe)</value>
+  </data>
+  <data name="Settings_FilePhys_Auto" xml:space="preserve">
+    <value>auto (NVMe &lt;= 20 GB RAM)</value>
+  </data>
+  <data name="Settings_Cust_PipeWorkers" xml:space="preserve">
+    <value>Pipeline Workers</value>
+  </data>
+  <data name="Settings_Cust_ThinThreads" xml:space="preserve">
+    <value>Thin Translation Threads</value>
+  </data>
+  <data name="Settings_Cust_JoinParts" xml:space="preserve">
+    <value>Joined List Parts</value>
+  </data>
+  <data name="Settings_Cust_SubmitFrames" xml:space="preserve">
+    <value>Submit Frames Ahead</value>
+  </data>
+  <data name="Settings_Cust_HelperPrio" xml:space="preserve">
+    <value>Below-Normal Helper Priority</value>
+  </data>
+  <data name="Settings_Cust_PortDesc" xml:space="preserve">
+    <value>Descriptor Write Hooks (Port #2)</value>
+  </data>
+  <data name="Settings_Group_Experimental" xml:space="preserve">
+    <value>Experimental FPS Switches</value>
+  </data>
+  <data name="Settings_Cust_HeapRecheck" xml:space="preserve">
+    <value>Heap Recheck (uncheck = 0 for Wave 13 FPS)</value>
+  </data>
+  <data name="Settings_Cust_LaneCore" xml:space="preserve">
+    <value>Pin Presenting Lane Core (REDHEX_LANE_CORE=1)</value>
+  </data>
+  <data name="Settings_Cust_PipeWait" xml:space="preserve">
+    <value>Pipeline Wait Budget (ms)</value>
+  </data>
+  <data name="Settings_PipeWaitDefault" xml:space="preserve">
+    <value>(default 500 ms)</value>
+  </data>
+  <data name="Settings_Cust_Cbv" xml:space="preserve">
+    <value>Experimental CBV Port (PORT_CBV=1 / PLACE=1 / SHADOW=2)</value>
+  </data>
+  <data name="Settings_DetailsHeader" xml:space="preserve">
+    <value>SETTING DETAILS</value>
+  </data>
+  <data name="Settings_DetailsSelectTitle" xml:space="preserve">
+    <value>Select or hover a setting</value>
+  </data>
+  <data name="Settings_DetailsWhatItDoes" xml:space="preserve">
+    <value>What it does</value>
+  </data>
+  <data name="Settings_DetailsDefaultSummary" xml:space="preserve">
+    <value>Move the pointer over any control on the left to inspect its exact behavior, default, and trade-offs.</value>
+  </data>
+  <data name="Settings_DetailsImpactTitle" xml:space="preserve">
+    <value>Performance &amp; stability impact</value>
+  </data>
+  <data name="Settings_DetailsDefaultImpact" xml:space="preserve">
+    <value>No invented switches: every toggle maps directly to an active runtime environment variable.</value>
+  </data>
+  <data name="Settings_UnsetValue" xml:space="preserve">
+    <value>(unset)</value>
+  </data>
+  <data name="Settings_DetailsDefaultLine" xml:space="preserve">
+    <value>Default: {0} | Allowed: {1}</value>
+  </data>
+  <data name="Settings_SaveJson" xml:space="preserve">
+    <value>Save Preset JSON...</value>
+  </data>
+  <data name="Settings_LoadJson" xml:space="preserve">
+    <value>Load Preset JSON...</value>
+  </data>
+  <data name="Settings_ExportBat" xml:space="preserve">
+    <value>Export .bat...</value>
+  </data>
+  <data name="Settings_ResetDefaults" xml:space="preserve">
+    <value>Reset to Profile Defaults</value>
+  </data>
+  <data name="Settings_JsonFilter" xml:space="preserve">
+    <value>JSON preset (*.json)|*.json</value>
+  </data>
+  <data name="Settings_SavedPresetMsg" xml:space="preserve">
+    <value>Saved preset to {0}</value>
+  </data>
+  <data name="Settings_LoadFailedMsg" xml:space="preserve">
+    <value>Failed to load preset: {0}</value>
+  </data>
+  <data name="Settings_BatFilter" xml:space="preserve">
+    <value>Batch file (*.bat)|*.bat</value>
+  </data>
+  <data name="Settings_ExportedBatMsg" xml:space="preserve">
+    <value>Exported UTF-8 (no BOM) batch file:
+{0}</value>
+  </data>
+
+  <data name="Tools_WarmTitle" xml:space="preserve">
+    <value>Warm Shaders (warm --used --jobs 6)</value>
+  </data>
+  <data name="Tools_WarmIntro" xml:space="preserve">
+    <value>Pre-compiles recorded shaders across 6 workers so gameplay starts smoothly with full lighting. Close the game before running.</value>
+  </data>
+  <data name="Tools_WarmStart" xml:space="preserve">
+    <value>Run Warm Shaders</value>
+  </data>
+  <data name="Tools_WarmIdleOutput" xml:space="preserve">
+    <value>Idle. Click 'Run Warm Shaders' to pre-compile shaders.</value>
+  </data>
+  <data name="Tools_WarmNeedConfig" xml:space="preserve">
+    <value>Configure a valid runtime and game executable first.</value>
+  </data>
+  <data name="Tools_WarmStarting" xml:space="preserve">
+    <value>Starting {0} {1}...</value>
+  </data>
+  <data name="Tools_WarmSuccessNoHash" xml:space="preserve">
+    <value>Shader warming finished cleanly, but the runtime exe could not be hashed, so the cache stays unrecorded.</value>
+  </data>
+  <data name="Tools_WarmCancelled" xml:space="preserve">
+    <value>[Cancelled by user]</value>
+  </data>
+  <data name="Tools_WarmError" xml:space="preserve">
+    <value>[ERROR] {0}</value>
+  </data>
+  <data name="Tools_WarmLogToggle" xml:space="preserve">
+    <value>Detailed warm log</value>
+  </data>
+  <data name="Tools_WarmIdleStatus" xml:space="preserve">
+    <value>Not warmed yet for this build. Run Warm Shaders after your first play session.</value>
+  </data>
+  <data name="Tools_WarmIdleWarmed" xml:space="preserve">
+    <value>Shader cache warmed for this runtime build.</value>
+  </data>
+  <data name="Tools_WarmIdleStale" xml:space="preserve">
+    <value>Existing cache belongs to another runtime build. Run Warm Shaders to update it.</value>
+  </data>
+  <data name="Tools_WarmPreparing" xml:space="preserve">
+    <value>Scanning recorded pipelines...</value>
+  </data>
+  <data name="Tools_WarmRunning" xml:space="preserve">
+    <value>{0:N0} / {1:N0} pipelines · {2} s elapsed</value>
+  </data>
+  <data name="Tools_WarmRunningEta" xml:space="preserve">
+    <value>{0:N0} / {1:N0} pipelines · {2} s elapsed · ~{3} s remaining</value>
+  </data>
+  <data name="Tools_WarmAlreadyCached" xml:space="preserve">
+    <value>All {0:N0} pipelines are already cached.</value>
+  </data>
+  <data name="Tools_WarmDoneSummary" xml:space="preserve">
+    <value>Completed {0:N0} pipelines in {1} s.</value>
+  </data>
+  <data name="Tools_WarmNoPipelines" xml:space="preserve">
+    <value>No shader pipelines recorded yet — play once, then run Warm Shaders.</value>
+  </data>
+  <data name="Tools_WarmCancelledStatus" xml:space="preserve">
+    <value>Warm shaders cancelled by user.</value>
+  </data>
+
+  <data name="Tools_SavesTitle" xml:space="preserve">
+    <value>Backup &amp; Restore Saves</value>
+  </data>
+  <data name="Tools_SavesIntro" xml:space="preserve">
+    <value>Copies the data folder (Storage folders) to saves-backup\latest plus a timestamped snapshot.</value>
+  </data>
+  <data name="Tools_BackupSaves" xml:space="preserve">
+    <value>Backup Saves</value>
+  </data>
+  <data name="Tools_RestoreSaves" xml:space="preserve">
+    <value>Restore Latest</value>
+  </data>
+  <data name="Tools_BackupCreated" xml:space="preserve">
+    <value>Backup created: {0}</value>
+  </data>
+  <data name="Tools_RestoreConfirm" xml:space="preserve">
+    <value>Restoring from saves-backup\latest will overwrite your current data folder.
+
+Continue?</value>
+  </data>
+  <data name="Tools_RestoreTitle" xml:space="preserve">
+    <value>RedHex — Restore Saves</value>
+  </data>
+  <data name="Tools_RestoreDone" xml:space="preserve">
+    <value>Saves restored from saves-backup\latest.</value>
+  </data>
+
+  <data name="Tools_PagefileTitle" xml:space="preserve">
+    <value>16 GB RAM Pagefile Helper</value>
+  </data>
+  <data name="Tools_PagefileIntro" xml:space="preserve">
+    <value>Configures C:\pagefile.sys to 16-32 GB (requires Administrator UAC and a Windows reboot). Recommended on 16 GB RAM systems.</value>
+  </data>
+  <data name="Tools_PagefileButton" xml:space="preserve">
+    <value>Configure Pagefile (Admin)...</value>
+  </data>
+  <data name="Tools_PagefileConfirm" xml:space="preserve">
+    <value>This changes Windows virtual memory settings (C:\pagefile.sys to 16-32 GB), requires Administrator approval (UAC), and requires a Windows reboot to take effect.
+
+Recommended for 16 GB RAM PCs. Continue?</value>
+  </data>
+  <data name="Tools_PagefileStarted" xml:space="preserve">
+    <value>Pagefile helper started. After it finishes, reboot Windows for the change to take effect.</value>
+  </data>
+  <data name="Tools_PagefileError" xml:space="preserve">
+    <value>Could not start pagefile helper: {0}</value>
+  </data>
+
+  <data name="Tools_LogsWaveTitle" xml:space="preserve">
+    <value>Logs &amp; Wave Check</value>
+  </data>
+  <data name="Tools_OpenLogsFolder" xml:space="preserve">
+    <value>Open Logs Folder</value>
+  </data>
+  <data name="Tools_CheckWaveButton" xml:space="preserve">
+    <value>Check for New Wave (GitHub)</value>
+  </data>
+  <data name="Tools_OpenRepoButton" xml:space="preserve">
+    <value>Open Repository</value>
+  </data>
+  <data name="Tools_CheckingGitHub" xml:space="preserve">
+    <value>Checking GitHub...</value>
+  </data>
+
+  <data name="Tools_VerifyTitle" xml:space="preserve">
+    <value>Verify / Repair Release Files</value>
+  </data>
+  <data name="Tools_VerifyIntro" xml:space="preserve">
+    <value>Compares every shipped file with release-manifest.json beside this launcher: a missing or changed file means a partial extract or an antivirus quarantine. Nothing is downloaded; the fix is to extract the release zip again.</value>
+  </data>
+  <data name="Tools_VerifyButton" xml:space="preserve">
+    <value>Verify / Repair</value>
+  </data>
+  <data name="Tools_VerifyManifestReady" xml:space="preserve">
+    <value>Release {0} - {1} file(s) listed, built {2}. Click Verify / Repair to compare every file.</value>
+  </data>
+  <data name="Tools_VerifyNoManifest" xml:space="preserve">
+    <value>release-manifest.json is not beside this launcher. A release zip always has one; a modified or hand-copied folder does not.</value>
+  </data>
+  <data name="Tools_VerifyHashing" xml:space="preserve">
+    <value>Hashing every release file...</value>
+  </data>
+  <data name="Tools_PresentMonMissing" xml:space="preserve">
+    <value>PresentMon was not found. Fetch it with scripts\setup-refs.ps1 -DownloadTools, or run without it.</value>
+  </data>
+
+  <data name="Smoke_RunLength" xml:space="preserve">
+    <value>Run length (s)</value>
+  </data>
+  <data name="Smoke_ConfigsTitle" xml:space="preserve">
+    <value>Configurations</value>
+  </data>
+  <data name="Smoke_FrameGenLabel" xml:space="preserve">
+    <value>Frame generation</value>
+  </data>
+  <data name="Smoke_PresentMonLabel" xml:space="preserve">
+    <value>PresentMon (elevated)</value>
+  </data>
+  <data name="Smoke_RouteNote" xml:space="preserve">
+    <value>You drive the route. Keep the same save and the same route on every run; the first minute of each run is dropped by the parser.</value>
+  </data>
+  <data name="Smoke_PhaseRemaining" xml:space="preserve">
+    <value>{0} — {1}s left in this phase</value>
+  </data>
+  <data name="Smoke_StoppedStatus" xml:space="preserve">
+    <value>Stopped. Any run that finished kept its files in the session folder.</value>
+  </data>
+  <data name="Smoke_ErrorStatus" xml:space="preserve">
+    <value>A/B stopped: {0}</value>
+  </data>
+  <data name="Smoke_SessionWritten" xml:space="preserve">
+    <value>Session written to {0}</value>
+  </data>
+  <data name="Smoke_StoppingStatus" xml:space="preserve">
+    <value>Stopping after the current step...</value>
+  </data>
+  <data name="Smoke_ReportFailed" xml:space="preserve">
+    <value>Report failed: {0}</value>
+  </data>
+
+  <data name="Validation_MissingRuntimeExe" xml:space="preserve">
+    <value>redhex.exe</value>
+  </data>
+  <data name="Validation_MissingAgilitySdk" xml:space="preserve">
+    <value>D3D12\D3D12Core.dll (Windows 10 Agility SDK)</value>
+  </data>
+  <data name="Validation_RuntimeIncompleteTitle" xml:space="preserve">
+    <value>Incomplete RedHex runtime folder</value>
+  </data>
+  <data name="Validation_RuntimeIncompleteDetail" xml:space="preserve">
+    <value>Missing required runtime files:
+- {0}
+
+Re-extract the complete RedHex release zip into one folder.</value>
+  </data>
+  <data name="Validation_RuntimeValidTitle" xml:space="preserve">
+    <value>Runtime folder valid</value>
+  </data>
+  <data name="Validation_NoExeTitle" xml:space="preserve">
+    <value>No executable selected</value>
+  </data>
+  <data name="Validation_NoExeDetail" xml:space="preserve">
+    <value>Click Browse and pick the unpacked console title executable inside its full game folder.</value>
+  </data>
+  <data name="Validation_RuntimeSelectedTitle" xml:space="preserve">
+    <value>That is the RedHex runtime, not your title executable</value>
+  </data>
+  <data name="Validation_RuntimeSelectedDetail" xml:space="preserve">
+    <value>Select the unpacked console title .exe inside your game folder. Do not point the launcher at redhex.exe or the launcher itself.</value>
+  </data>
+  <data name="Validation_ExeNotFoundTitle" xml:space="preserve">
+    <value>Executable not found</value>
+  </data>
+  <data name="Validation_ExeNotFoundDetail" xml:space="preserve">
+    <value>The file does not exist:
+{0}
+
+Click Browse to pick the correct path.</value>
+  </data>
+  <data name="Validation_WrongFolderTitle" xml:space="preserve">
+    <value>Wrong folder selected (runtime folder)</value>
+  </data>
+  <data name="Validation_WrongFolderDetail" xml:space="preserve">
+    <value>Your title executable must live in its own complete unpacked folder, not inside the RedHex launcher folder.</value>
+  </data>
+  <data name="Validation_MissingGameConfigTitle" xml:space="preserve">
+    <value>Incomplete game folder (MicrosoftGame.config missing)</value>
+  </data>
+  <data name="Validation_MissingGameConfigDetail" xml:space="preserve">
+    <value>Copy the entire unpacked game folder, not just the .exe. A complete unpacked folder contains MicrosoftGame.config and the title's DLLs next to the executable.</value>
+  </data>
+  <data name="Validation_TitleValidTitle" xml:space="preserve">
+    <value>Title folder valid</value>
+  </data>
+
+  <data name="Runner_FailedStartRuntime" xml:space="preserve">
+    <value>Failed to start {0}.</value>
+  </data>
+  <data name="Runner_WarmWhileRunning" xml:space="preserve">
+    <value>Close the game first. Warm shaders cannot run at the same time.</value>
+  </data>
+  <data name="Runner_FailedStartWarm" xml:space="preserve">
+    <value>Failed to start warm shaders.</value>
+  </data>
+  <data name="Runner_BackupNoDataFolder" xml:space="preserve">
+    <value>Play at least once first (data folder does not exist yet).</value>
+  </data>
+  <data name="Runner_RestoreNoBackup" xml:space="preserve">
+    <value>No backup found in saves-backup\latest.</value>
+  </data>
+  <data name="Runner_PagefileMissing" xml:space="preserve">
+    <value>pagefile_16gb_ram.ps1 was not found in the runtime folder.</value>
+  </data>
+  <data name="Runner_WaveCheckHttpError" xml:space="preserve">
+    <value>Could not check GitHub (HTTP {0}). Open {1} in a browser.</value>
+  </data>
+  <data name="Runner_WaveCheckResult" xml:space="preserve">
+    <value>Local: {0} | Remote main: {1} ({2}). No auto-download — open GitHub to update.</value>
+  </data>
+  <data name="Runner_WaveCheckFailed" xml:space="preserve">
+    <value>Could not check. Open {0} in a browser.</value>
+  </data>
+  <data name="Runner_Exit_DirectExe" xml:space="preserve">
+    <value>The game executable must be started through RedHex Launcher — never directly. xmem.dll and d3d12_xs.dll are provided by redhex.exe, not missing game files.</value>
+  </data>
+  <data name="Runner_Exit_FidelityFx" xml:space="preserve">
+    <value>Incomplete RedHex extract: the fidelityfx folder is missing or incomplete. Re-extract the release zip.</value>
+  </data>
+  <data name="Runner_Exit_OutOfMemory" xml:space="preserve">
+    <value>Out of memory / commit (0x8007000E). Close browsers, try Low-Commit NVMe, run the 16 GB Pagefile helper in Tools, or use Safe Mode on 8 GB VRAM.</value>
+  </data>
+  <data name="Runner_Exit_NoAvx2" xml:space="preserve">
+    <value>This CPU does not support AVX2, which Xbox Series binaries require.</value>
+  </data>
+  <data name="Runner_Exit_AgilitySdk" xml:space="preserve">
+    <value>D3D12 Agility SDK (D3D12\D3D12Core.dll) is missing or failed to load. Re-extract the official zip.</value>
+  </data>
+  <data name="Runner_Exit_EmptyLog" xml:space="preserve">
+    <value>Runtime exited with code {0} before writing a log. Try launching once more (also check Windows Smart App Control), then use Report a bug.</value>
+  </data>
+  <data name="Runner_Exit_Generic" xml:space="preserve">
+    <value>Runtime exited with code {0}. Open logs or click Report a bug to export a sanitized diagnostics package.</value>
+  </data>
+
+  <data name="Hw_ReadyHeadline" xml:space="preserve">
+    <value>AMD GPU ready ({0}, {1:0.#} GB VRAM) | {2:0.#} GB RAM</value>
+  </data>
+  <data name="Hw_ReadyDetail" xml:space="preserve">
+    <value>Free virtual memory: {0:0.#} GB. Recommended profile: {1}.</value>
+  </data>
+  <data name="Hw_NoAvx2Headline" xml:space="preserve">
+    <value>CPU does not support AVX2</value>
+  </data>
+  <data name="Hw_NoAvx2Detail" xml:space="preserve">
+    <value>Xbox Series binaries require AVX2 instructions. This CPU cannot run the title.</value>
+  </data>
+  <data name="Hw_NvidiaHeadline" xml:space="preserve">
+    <value>NVIDIA GPU detected ({0}) — AMD RDNA2+ only</value>
+  </data>
+  <data name="Hw_NvidiaDetail" xml:space="preserve">
+    <value>This RedHex build targets AMD RDNA2+ GPUs. An NVIDIA version is planned later with no release date. For NVIDIA GPUs today, use the community fork.</value>
+  </data>
+  <data name="Hw_OpenNvidiaFork" xml:space="preserve">
+    <value>Open community NVIDIA fork</value>
+  </data>
+  <data name="Hw_UnsupportedGpuHeadline" xml:space="preserve">
+    <value>Unsupported GPU detected ({0})</value>
+  </data>
+  <data name="Hw_UnsupportedGpuDetail" xml:space="preserve">
+    <value>This build requires an AMD RDNA2 or newer GPU (RX 6000 / 7000 / 9000 series) with DX12 Ultimate Mesh Shaders.</value>
+  </data>
+  <data name="Hw_Rdna1Headline" xml:space="preserve">
+    <value>Older AMD GPU detected ({0})</value>
+  </data>
+  <data name="Hw_Rdna1Detail" xml:space="preserve">
+    <value>DX12 Ultimate Mesh Shaders (RDNA2 RX 6000+ or newer) are required. RDNA1 (RX 5000) and older cards are not supported.</value>
+  </data>
+  <data name="Hw_LowVramHeadline" xml:space="preserve">
+    <value>Insufficient VRAM ({0:0.#} GB detected)</value>
+  </data>
+  <data name="Hw_LowVramDetail" xml:space="preserve">
+    <value>At least 8 GB VRAM is required (6 GB is rough/experimental). 4 GB and smaller GPUs run out of memory or show a black screen.</value>
+  </data>
+  <data name="Hw_6GbVramHeadline" xml:space="preserve">
+    <value>6 GB VRAM detected ({0}) — experimental</value>
+  </data>
+  <data name="Hw_6GbVramDetail" xml:space="preserve">
+    <value>Use Safe Mode with Frame Generation OFF to reduce VRAM pressure.</value>
+  </data>
+  <data name="Hw_8GbVramHeadline" xml:space="preserve">
+    <value>8 GB VRAM detected ({0}) — Safe Mode suggested</value>
+  </data>
+  <data name="Hw_8GbVramDetail" xml:space="preserve">
+    <value>Safe Mode (65% texture room / 2048 MB targets / 768 MB buffers) is pre-selected for smooth 8 GB play.</value>
+  </data>
+  <data name="Hw_SacEnforcedHeadline" xml:space="preserve">
+    <value>Windows Smart App Control is Enforced</value>
+  </data>
+  <data name="Hw_SacEnforcedDetail" xml:space="preserve">
+    <value>Windows may silently block unsigned DLLs (B12) and stop launch with an empty log. See Tools or Windows Security if launch fails immediately.</value>
+  </data>
+  <data name="Hw_LowCommitHeadline" xml:space="preserve">
+    <value>16 GB RAM with low free virtual memory ({0:0.#} GB)</value>
+  </data>
+  <data name="Hw_LowCommitDetail" xml:space="preserve">
+    <value>Close browsers before launching, use Low-Commit NVMe, or run the 16–32 GB Pagefile helper in Tools.</value>
+  </data>
+
+  <data name="Preflight_Detail_Cpu" xml:space="preserve">
+    <value>{0} | AVX2 {1}</value>
+  </data>
+  <data name="Preflight_Detail_GpuNoDriver" xml:space="preserve">
+    <value>{0} | driver not reported</value>
+  </data>
+  <data name="Preflight_Detail_Unknown" xml:space="preserve">
+    <value>unknown</value>
+  </data>
+  <data name="Preflight_Detail_Memory" xml:space="preserve">
+    <value>pagefile {0} MB | {1:0.#} GB left to commit (floor {2:0} GB)</value>
+  </data>
+  <data name="Preflight_Detail_RuntimeMissing" xml:space="preserve">
+    <value>runtime exe not found</value>
+  </data>
+  <data name="Preflight_Detail_CacheWarm" xml:space="preserve">
+    <value>warm for {0}</value>
+  </data>
+  <data name="Preflight_Detail_CacheStale" xml:space="preserve">
+    <value>recorded for another build ({0} on disk)</value>
+  </data>
+  <data name="Preflight_Detail_CacheCold" xml:space="preserve">
+    <value>no warm recorded</value>
+  </data>
+  <data name="Preflight_Detail_ProcClear" xml:space="preserve">
+    <value>clear</value>
+  </data>
+  <data name="Preflight_Word_On" xml:space="preserve">
+    <value>on</value>
+  </data>
+  <data name="Preflight_Word_Off" xml:space="preserve">
+    <value>off</value>
+  </data>
+  <data name="Preflight_Word_Unreadable" xml:space="preserve">
+    <value>unreadable</value>
+  </data>
+  <data name="Preflight_Detail_GameMode" xml:space="preserve">
+    <value>Game Mode {0} | HAGS {1}</value>
+  </data>
+  <data name="Preflight_Files_NoManifestOrSums" xml:space="preserve">
+    <value>no release-manifest.json or SHA256SUMS.txt</value>
+  </data>
+  <data name="Preflight_Files_NoRuntimeExe" xml:space="preserve">
+    <value>redhex.exe is not in the runtime folder</value>
+  </data>
+  <data name="Preflight_Files_ManifestNoFiles" xml:space="preserve">
+    <value>release-manifest.json lists no files</value>
+  </data>
+  <data name="Preflight_Files_OutsideFolder" xml:space="preserve">
+    <value>{0} (outside the runtime folder)</value>
+  </data>
+  <data name="Preflight_Files_MissingList" xml:space="preserve">
+    <value>missing: {0}</value>
+  </data>
+  <data name="Preflight_Files_MismatchList" xml:space="preserve">
+    <value>SHA-256 differs: {0}</value>
+  </data>
+  <data name="Preflight_Files_ManifestNoHashes" xml:space="preserve">
+    <value>release-manifest.json has no SHA-256 entries</value>
+  </data>
+  <data name="Preflight_Files_ManifestMatch" xml:space="preserve">
+    <value>{0} file(s) match release-manifest.json</value>
+  </data>
+  <data name="Preflight_Files_ManifestUnreadable" xml:space="preserve">
+    <value>release-manifest.json unreadable: {0}</value>
+  </data>
+  <data name="Preflight_Files_SumsEmpty" xml:space="preserve">
+    <value>SHA256SUMS.txt names no file present in this folder</value>
+  </data>
+  <data name="Preflight_Files_SumsMatch" xml:space="preserve">
+    <value>{0} file(s) match SHA256SUMS.txt</value>
+  </data>
+  <data name="Preflight_Files_SumsUnreadable" xml:space="preserve">
+    <value>SHA256SUMS.txt unreadable: {0}</value>
+  </data>
+
+  <data name="Verify_NoManifestTitle" xml:space="preserve">
+    <value>No release manifest</value>
+  </data>
+  <data name="Verify_NoManifestDetail" xml:space="preserve">
+    <value>release-manifest.json is not beside the launcher.
+
+This folder was not produced by scripts/package-release.ps1, or it was modified after extracting. Extract the original RedHex release zip again.</value>
+  </data>
+  <data name="Verify_EmptyManifestTitle" xml:space="preserve">
+    <value>Empty release manifest</value>
+  </data>
+  <data name="Verify_EmptyManifestDetail" xml:space="preserve">
+    <value>release-manifest.json lists no files, so nothing could be verified.
+
+Extract the original RedHex release zip again.</value>
+  </data>
+  <data name="Verify_RefusedLine" xml:space="preserve">
+    <value>REFUSED   {0}  (outside the release folder)</value>
+  </data>
+  <data name="Verify_MissingLine" xml:space="preserve">
+    <value>MISSING   {0}</value>
+  </data>
+  <data name="Verify_ChangedSizeLine" xml:space="preserve">
+    <value>CHANGED   {0}  ({1} bytes, manifest says {2})</value>
+  </data>
+  <data name="Verify_ChangedShaLine" xml:space="preserve">
+    <value>CHANGED   {0}  (SHA-256 differs)</value>
+  </data>
+  <data name="Verify_IntactSummary" xml:space="preserve">
+    <value>Release {0} intact - {1} file(s) verified</value>
+  </data>
+  <data name="Verify_IntactDetail" xml:space="preserve">
+    <value>Every file matches release-manifest.json.
+
+Version : {0}
+Commit  : {1}
+Built   : {2}</value>
+  </data>
+  <data name="Verify_ProblemsHeader" xml:space="preserve">
+    <value>{0} missing, {1} changed, {2} listed.</value>
+  </data>
+  <data name="Verify_ProblemsNote" xml:space="preserve">
+    <value>Nothing is downloaded automatically. Extract the original
+RedHex {0} zip again over this folder (or into a fresh one).</value>
+  </data>
+  <data name="Verify_MoreLines" xml:space="preserve">
+    <value>... and {0} more</value>
+  </data>
+  <data name="Verify_ProblemsSummary" xml:space="preserve">
+    <value>{0} of {1} file(s) missing or changed</value>
+  </data>
+
+  <data name="Storage_SameFolderError" xml:space="preserve">
+    <value>The shader cache and the data folder must be different folders.</value>
+  </data>
+
+  <data name="Smoke_Log_PresentMonStarted" xml:space="preserve">
+    <value>PresentMon started for this run.</value>
+  </data>
+  <data name="Smoke_Log_PresentMonFailed" xml:space="preserve">
+    <value>PresentMon did not start ({0}); this run has no PresentMon capture.</value>
+  </data>
+  <data name="Smoke_Log_RuntimeKilled" xml:space="preserve">
+    <value>Runtime did not exit after the run; it was stopped so the next run starts clean.</value>
+  </data>
+  <data name="Smoke_Log_MeasureScriptMissing" xml:space="preserve">
+    <value>scripts\measure-parse.ps1 was not found under {0}; this run has raw files only.</value>
+  </data>
+  <data name="Smoke_Log_MeasureScriptExited" xml:space="preserve">
+    <value>measure-parse.ps1 exited {0}: {1}</value>
+  </data>
+  <data name="Smoke_Error_HeavyProcessTimeout" xml:space="preserve">
+    <value>A runtime or build tool is still running; the next run cannot start while one holds the GPU.</value>
+  </data>
+
+  <data name="Classifier_Cat_Deviceremoved" xml:space="preserve">
+    <value>Device removed</value>
+  </data>
+  <data name="Classifier_Cat_Commitpressure" xml:space="preserve">
+    <value>Commit pressure</value>
+  </data>
+  <data name="Classifier_Cat_Outofmemory" xml:space="preserve">
+    <value>Out of memory</value>
+  </data>
+  <data name="Classifier_Cat_Pipeline" xml:space="preserve">
+    <value>Pipeline</value>
+  </data>
+  <data name="Classifier_Cat_Configuration" xml:space="preserve">
+    <value>Configuration</value>
+  </data>
+  <data name="Classifier_Cat_Framegeneration" xml:space="preserve">
+    <value>Frame generation</value>
+  </data>
+  <data name="Classifier_Cat_Presentation" xml:space="preserve">
+    <value>Presentation</value>
+  </data>
+  <data name="Classifier_Cat_Gamefolder" xml:space="preserve">
+    <value>Game folder</value>
+  </data>
+  <data name="Classifier_Cat_CPU" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Classifier_Cat_Pipelinecache" xml:space="preserve">
+    <value>Pipeline cache</value>
+  </data>
+
+  <data name="Home_SummaryProfileLabel" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="Home_SummaryFgLabel" xml:space="preserve">
+    <value>Frame Gen</value>
+  </data>
+  <data name="Home_SummaryFgOn" xml:space="preserve">
+    <value>ON</value>
+  </data>
+  <data name="Home_SummaryFgOff" xml:space="preserve">
+    <value>OFF</value>
+  </data>
+  <data name="Home_SummaryPreflightLabel" xml:space="preserve">
+    <value>Pre-flight</value>
+  </data>
+  <data name="Home_SummaryPreflightPending" xml:space="preserve">
+    <value>Checking...</value>
+  </data>
+  <data name="Home_SummaryPreflightOk" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="Home_SummaryPreflightWarn" xml:space="preserve">
+    <value>{0} warning(s)</value>
+  </data>
+  <data name="Home_SummaryPreflightBlocked" xml:space="preserve">
+    <value>Blocked</value>
+  </data>
+  <data name="Home_PreflightAttentionTitle" xml:space="preserve">
+    <value>Pre-flight items needing attention</value>
+  </data>
+  <data name="Preflight_Action_Pagefile" xml:space="preserve">
+    <value>Pagefile helper</value>
+  </data>
+  <data name="Preflight_Action_Verify" xml:space="preserve">
+    <value>Verify files</value>
+  </data>
+
+  <data name="Settings_Impact_Low" xml:space="preserve">
+    <value>Low</value>
+  </data>
+  <data name="Settings_Impact_Medium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="Settings_Impact_High" xml:space="preserve">
+    <value>High</value>
+  </data>
+  <data name="Settings_Impact_Experimental" xml:space="preserve">
+    <value>Experimental</value>
+  </data>
+  <data name="Settings_DiffMatchesProfile" xml:space="preserve">
+    <value>Matches {0}</value>
+  </data>
+  <data name="Settings_DiffOverridesCount" xml:space="preserve">
+    <value>{0} override(s) vs {1}</value>
+  </data>
+  <data name="Settings_DiffInactive" xml:space="preserve">
+    <value>Using {0} defaults</value>
+  </data>
+  <data name="Settings_ModifiedBadge" xml:space="preserve">
+    <value>Modified</value>
+  </data>
+  <data name="Settings_DetailsProfileValue" xml:space="preserve">
+    <value>Profile ({0}): {1} | Default: {2} | Allowed: {3}</value>
+  </data>
+
+  <data name="Tools_Subtitle" xml:space="preserve">
+    <value>Manage shader pre-compilation, storage folders, save backups, virtual memory, and release integrity.</value>
+  </data>
+  <data name="Tools_Section_Shaders" xml:space="preserve">
+    <value>Shaders</value>
+  </data>
+  <data name="Tools_Section_StorageSaves" xml:space="preserve">
+    <value>Storage &amp; saves</value>
+  </data>
+  <data name="Tools_Section_System" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="Tools_Section_Updates" xml:space="preserve">
+    <value>Updates &amp; integrity</value>
+  </data>
+  <data name="Tools_LogsCardTitle" xml:space="preserve">
+    <value>Runtime logs</value>
+  </data>
+  <data name="Tools_LogsCardIntro" xml:space="preserve">
+    <value>Open the folder holding recent launch logs, run cards, and frame-time captures.</value>
+  </data>
+  <data name="Tools_UpdatesCardTitle" xml:space="preserve">
+    <value>Wave &amp; repository</value>
+  </data>
+  <data name="Tools_UpdatesCardIntro" xml:space="preserve">
+    <value>Compare your local build against upstream on GitHub or open the repository page. Never downloads files automatically.</value>
+  </data>
+  <data name="Home_ResolutionLabel" xml:space="preserve">
+    <value>Output resolution (REDHEX_DISPLAY_MODE)</value>
+  </data>
+  <data name="Home_Res_auto" xml:space="preserve">
+    <value>Auto (runtime default)</value>
+  </data>
+  <data name="Home_Res_1080p" xml:space="preserve">
+    <value>1920 × 1080</value>
+  </data>
+  <data name="Home_Res_1440p" xml:space="preserve">
+    <value>2560 × 1440</value>
+  </data>
+  <data name="Home_Res_4k" xml:space="preserve">
+    <value>3840 × 2160</value>
+  </data>
+  <data name="Home_UpscalerLabel" xml:space="preserve">
+    <value>Upscaler</value>
+  </data>
+  <data name="Home_Up_auto" xml:space="preserve">
+    <value>Auto (FSR 4, falls back to FSR 3)</value>
+  </data>
+  <data name="Home_Up_fsr4" xml:space="preserve">
+    <value>FSR 4</value>
+  </data>
+  <data name="Home_Up_fsr3" xml:space="preserve">
+    <value>FSR 3</value>
+  </data>
+  <data name="Home_Up_off" xml:space="preserve">
+    <value>Off (disables Frame Generation)</value>
+  </data>
+  <data name="Home_FgModeLabel" xml:space="preserve">
+    <value>Frame Generation type</value>
+  </data>
+  <data name="Home_Fgm_auto" xml:space="preserve">
+    <value>Auto (FSR 3 FG)</value>
+  </data>
+  <data name="Home_Fgm_fsr3" xml:space="preserve">
+    <value>FSR 3 FG</value>
+  </data>
+  <data name="Home_Fgm_fsr4" xml:space="preserve">
+    <value>FSR 4 FG (ML, falls back to FSR 3)</value>
+  </data>
+  <data name="Tools_WarmAll" xml:space="preserve">
+    <value>Warm all pipelines</value>
+  </data>
+  <data name="Tools_WarmAllHint" xml:space="preserve">
+    <value>Compiles every known pipeline (about 83k), not only the ones the game already used. Takes a long time.</value>
+  </data>
+  <data name="Tools_WarmAllConfirm" xml:space="preserve">
+    <value>Warm ALL known pipelines?
+
+This compiles every pipeline the runtime knows (tens of thousands), not only those your previous game sessions used. It can take a long time and keeps the CPU busy. Do not start the game or GPU tests meanwhile. You can cancel at any time; progress is kept.</value>
+  </data>
+  <data name="Tools_WarmJobsLabel" xml:space="preserve">
+    <value>Shader compile processes:</value>
+  </data>
+  <data name="Tools_WarmJobsDefault" xml:space="preserve">
+    <value>{0} (default)</value>
+  </data>
+  <data name="Tools_WarmJobsHint" xml:space="preserve">
+    <value>More processes compile faster but each one uses about 1.5-2 GB of RAM and one CPU core. Do not run the game while warming.</value>
+  </data>
+</root>

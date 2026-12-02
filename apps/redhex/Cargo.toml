@@ -1,0 +1,42 @@
+[package]
+name = "redhex"
+description = "Command-line front end: inspect, census, convert, run."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+redhex-core.workspace = true
+redhex-pe.workspace = true
+redhex-loader.workspace = true
+redhex-hle.workspace = true
+redhex-rhi.workspace = true
+redhex-shader = { workspace = true, features = ["host"] }
+redhex-game.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+memchr.workspace = true
+clap.workspace = true
+walkdir.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+default = ["mimalloc"]
+# mimalloc as the allocator underneath (faster than the Windows heap in the submit hot paths).
+mimalloc = ["redhex-hle/mimalloc"]
+# Debug-level logs and the debugging switches (frame capture, stack dumps,
+# the host debug layer, scripted keys). Off in a plain release build.
+diagnostics = [
+    "redhex-core/diagnostics",
+    "redhex-hle/diagnostics",
+    "redhex-loader/diagnostics",
+    "redhex-shader/diagnostics",
+]
+
+[lints]
+workspace = true

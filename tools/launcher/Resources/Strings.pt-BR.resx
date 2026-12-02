@@ -1,0 +1,1636 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <data name="Preflight_Title" xml:space="preserve">
+    <value>Verificação pré-voo</value>
+  </data>
+  <data name="Preflight_Subtitle" xml:space="preserve">
+    <value>Medições exigem todas as linhas verdes. Uma linha vermelha bloqueia Iniciar, a menos que a opção abaixo seja marcada — e esse registro vai para o run card.</value>
+  </data>
+  <data name="Preflight_RunAnyway" xml:space="preserve">
+    <value>Executar mesmo assim (inválido para medição)</value>
+  </data>
+  <data name="Preflight_BlockedBy" xml:space="preserve">
+    <value>Bloqueado por {0}</value>
+  </data>
+  <data name="Preflight_AllGreen" xml:space="preserve">
+    <value>Todas as linhas verdes. Esta execução é válida para medição.</value>
+  </data>
+  <data name="Preflight_Warnings" xml:space="preserve">
+    <value>{0} linha(s) pedem conferência. Iniciar continua disponível.</value>
+  </data>
+  <data name="Preflight_StatusGreen" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Preflight_StatusAmber" xml:space="preserve">
+    <value>Conferir</value>
+  </data>
+  <data name="Preflight_StatusRed" xml:space="preserve">
+    <value>Bloqueado</value>
+  </data>
+  <data name="Preflight_Recheck" xml:space="preserve">
+    <value>Verificar novamente</value>
+  </data>
+  <data name="Preflight_RunAnywayHint" xml:space="preserve">
+    <value>Uma linha vermelha impede Iniciar. A marcação é registrada no run card, e o relatório gerado a partir de uma execução forçada informa isso.</value>
+  </data>
+
+  <data name="Preflight_Label_Cpu" xml:space="preserve">
+    <value>CPU e AVX2</value>
+  </data>
+  <data name="Preflight_Label_Gpu" xml:space="preserve">
+    <value>GPU AMD e driver Adrenalin</value>
+  </data>
+  <data name="Preflight_Label_ReBar" xml:space="preserve">
+    <value>Resizable BAR</value>
+  </data>
+  <data name="Preflight_Label_Memory" xml:space="preserve">
+    <value>Pagefile e commit livre</value>
+  </data>
+  <data name="Preflight_Label_ShaderCache" xml:space="preserve">
+    <value>Cache de shaders desta build</value>
+  </data>
+  <data name="Preflight_Label_Processes" xml:space="preserve">
+    <value>Nenhum runtime ou ferramenta de build em execução</value>
+  </data>
+  <data name="Preflight_Label_GameMode" xml:space="preserve">
+    <value>Modo de Jogo e HAGS</value>
+  </data>
+  <data name="Preflight_Label_RuntimeFiles" xml:space="preserve">
+    <value>Arquivos do runtime e SHA-256</value>
+  </data>
+
+  <data name="Preflight_Hint_CpuOk" xml:space="preserve">
+    <value>AVX2 presente. Nada a fazer.</value>
+  </data>
+  <data name="Preflight_Hint_CpuMissing" xml:space="preserve">
+    <value>Esta CPU não tem AVX2. Os binários de console precisam dela; não há correção no launcher.</value>
+  </data>
+  <data name="Preflight_Hint_GpuOk" xml:space="preserve">
+    <value>AMD RDNA2 ou mais nova com versão de driver informada. Nada a fazer.</value>
+  </data>
+  <data name="Preflight_Hint_GpuNoAmd" xml:space="preserve">
+    <value>Use uma placa AMD RDNA2+ ou o fork NVIDIA da comunidade. Esta build não roda aqui.</value>
+  </data>
+  <data name="Preflight_Hint_GpuRdna1" xml:space="preserve">
+    <value>RDNA1 e anteriores não têm mesh shaders do DX12 Ultimate. Use uma RX 6000 ou mais nova.</value>
+  </data>
+  <data name="Preflight_Hint_GpuNoDriver" xml:space="preserve">
+    <value>Atualize o Adrenalin para o driver informar a versão e refaça a verificação.</value>
+  </data>
+  <data name="Preflight_Hint_ReBarUnknown" xml:space="preserve">
+    <value>Não é detectável pelo Windows sem suposição. Confirme no Adrenalin (Desempenho, Ajuste) ou GPU-Z (Resizable BAR) e anote no relatório.</value>
+  </data>
+  <data name="Preflight_Hint_MemoryOk" xml:space="preserve">
+    <value>Folga de commit acima do piso de 16 GB. Nada a fazer.</value>
+  </data>
+  <data name="Preflight_Hint_MemoryLow" xml:space="preserve">
+    <value>Menos de 16 GB livres para commit. Feche navegadores, aumente o pagefile em Ferramentas ou escolha Low-Commit NVMe antes de medir.</value>
+  </data>
+  <data name="Preflight_Hint_ShaderWarm" xml:space="preserve">
+    <value>Esta build do runtime já foi aquecida. Nada a fazer.</value>
+  </data>
+  <data name="Preflight_Hint_ShaderStale" xml:space="preserve">
+    <value>O cache pertence a outra build do runtime. Aqueça os shaders agora antes da primeira execução medida.</value>
+  </data>
+  <data name="Preflight_Hint_ShaderCold" xml:space="preserve">
+    <value>Nenhum aquecimento bem-sucedido registrado. Clique em Aquecer shaders agora, jogue uma vez e aqueça novamente.</value>
+  </data>
+  <data name="Preflight_Hint_ProcClear" xml:space="preserve">
+    <value>Apenas um processo pode usar a GPU por vez (heavy.lock). Nada a fazer.</value>
+  </data>
+  <data name="Preflight_Hint_ProcRunning" xml:space="preserve">
+    <value>Feche {0} e aguarde sair por completo. Apenas um processo pode usar a GPU por vez (heavy.lock), então iniciar agora invalidaria a medição.</value>
+  </data>
+  <data name="Preflight_Hint_GameModeInfo" xml:space="preserve">
+    <value>Apenas informativo. Modo de Jogo e HAGS ligados são o padrão de medição; registre qualquer alteração no relatório.</value>
+  </data>
+  <data name="Preflight_Hint_FilesVerified" xml:space="preserve">
+    <value>Todos os arquivos listados do runtime conferem com o SHA-256 registrado. Nada a fazer.</value>
+  </data>
+  <data name="Preflight_Hint_FilesUnverified" xml:space="preserve">
+    <value>Sem release-manifest.json nem entrada no SHA256SUMS.txt para este runtime. Anote o SHA-256 no relatório; não trate a execução como build verificada.</value>
+  </data>
+  <data name="Preflight_Hint_FilesMismatch" xml:space="preserve">
+    <value>Um arquivo do runtime não confere com o SHA-256 registrado. Extraia novamente o pacote oficial antes de medir.</value>
+  </data>
+  <data name="Preflight_Hint_FilesMissing" xml:space="preserve">
+    <value>Falta um arquivo listado no manifesto. Extraia novamente o pacote oficial antes de medir.</value>
+  </data>
+
+  <data name="Cache_WarmNow" xml:space="preserve">
+    <value>Aquecer shaders agora</value>
+  </data>
+  <data name="Cache_WarmDone" xml:space="preserve">
+    <value>Cache de shaders registrado para esta build do runtime.</value>
+  </data>
+  <data name="Cache_WarmFailed" xml:space="preserve">
+    <value>O aquecimento de shaders não terminou sem erros (código {0}); o cache não foi registrado.</value>
+  </data>
+
+  <data name="Smoke_Title" xml:space="preserve">
+    <value>Smoke</value>
+  </data>
+  <data name="Smoke_Intro" xml:space="preserve">
+    <value>Medição A/B alternada no cenário fixo. Cada execução descarta os primeiros {0} s, aguarda a saída completa do processo e informa o FPS com geração de quadros separado do FPS nativo.</value>
+  </data>
+  <data name="Smoke_ConfigA" xml:space="preserve">
+    <value>Configuração A</value>
+  </data>
+  <data name="Smoke_ConfigB" xml:space="preserve">
+    <value>Configuração B</value>
+  </data>
+  <data name="Smoke_RunsPerConfig" xml:space="preserve">
+    <value>Execuções por configuração</value>
+  </data>
+  <data name="Smoke_SkipSeconds" xml:space="preserve">
+    <value>Aquecimento descartado (s)</value>
+  </data>
+  <data name="Smoke_PhaseIdle" xml:space="preserve">
+    <value>Parado</value>
+  </data>
+  <data name="Smoke_PhaseOnFoot" xml:space="preserve">
+    <value>A pé</value>
+  </data>
+  <data name="Smoke_PhaseDriving" xml:space="preserve">
+    <value>Dirigindo</value>
+  </data>
+  <data name="Smoke_PhaseDone" xml:space="preserve">
+    <value>Rota concluída</value>
+  </data>
+  <data name="Smoke_Start" xml:space="preserve">
+    <value>Iniciar A/B</value>
+  </data>
+  <data name="Smoke_Stop" xml:space="preserve">
+    <value>Parar</value>
+  </data>
+  <data name="Smoke_Countdown" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Smoke_RunStatus" xml:space="preserve">
+    <value>Execução {0} de {1}: configuração {2}</value>
+  </data>
+  <data name="Smoke_IdleStatus" xml:space="preserve">
+    <value>Pronto. Escolha duas configurações e inicie.</value>
+  </data>
+  <data name="Smoke_Summary" xml:space="preserve">
+    <value>Resumo</value>
+  </data>
+  <data name="Smoke_Native" xml:space="preserve">
+    <value>FPS nativo (geração de quadros desligada)</value>
+  </data>
+  <data name="Smoke_Displayed" xml:space="preserve">
+    <value>FPS exibido (geração de quadros ligada)</value>
+  </data>
+  <data name="Smoke_MixedNotice" xml:space="preserve">
+    <value>As configurações diferem na geração de quadros; os dois blocos são informados separados e nunca calculados em média juntos.</value>
+  </data>
+  <data name="Smoke_VerdictNoise" xml:space="preserve">
+    <value>Sem ganho mensurável (dentro da margem de ruído)</value>
+  </data>
+  <data name="Smoke_VerdictDelta" xml:space="preserve">
+    <value>{0} {1} em {2:0.0}% (fora da variação entre execuções)</value>
+  </data>
+  <data name="Smoke_ExportReport" xml:space="preserve">
+    <value>Exportar relatório</value>
+  </data>
+  <data name="Smoke_ReportWritten" xml:space="preserve">
+    <value>Relatório salvo: {0}</value>
+  </data>
+  <data name="Smoke_PresentMonAsk" xml:space="preserve">
+    <value>PresentMon encontrado em {0}. Iniciar com privilégios elevados em todas as execuções? O PresentMon exige Administrador e o CSV fica na pasta da execução.</value>
+  </data>
+  <data name="Smoke_NeedConfig" xml:space="preserve">
+    <value>Escolha duas configurações primeiro.</value>
+  </data>
+  <data name="Smoke_NoMetrics" xml:space="preserve">
+    <value>Nenhum tempo de quadro foi gerado para esta execução. Confira se o runtime gravou o log e o CSV na pasta da execução.</value>
+  </data>
+  <data name="Smoke_PhasesTitle" xml:space="preserve">
+    <value>Fases da rota (s): parado, a pé, dirigindo</value>
+  </data>
+
+  <data name="Classifier_Title" xml:space="preserve">
+    <value>Achados pós-execução</value>
+  </data>
+  <data name="Classifier_None" xml:space="preserve">
+    <value>Nenhum padrão conhecido de falha no log da última execução.</value>
+  </data>
+  <data name="Classifier_RulesMissing" xml:space="preserve">
+    <value>A tabela de regras do classificador não foi encontrada; os achados ficam indisponíveis.</value>
+  </data>
+  <data name="Storage_Title" xml:space="preserve">
+    <value>Pastas de armazenamento</value>
+  </data>
+  <data name="Storage_Intro" xml:space="preserve">
+    <value>Onde ficam o cache de shaders e seus saves. Mantenha fora da pasta do release para que uma versão nova os encontre. Padrão: %LOCALAPPDATA%\redhex. Salvo em storage.ini, que o RedHex Launcher.cmd também lê.</value>
+  </data>
+  <data name="Storage_CacheLabel" xml:space="preserve">
+    <value>Cache de shaders</value>
+  </data>
+  <data name="Storage_DataLabel" xml:space="preserve">
+    <value>Saves e dados</value>
+  </data>
+  <data name="Storage_Browse" xml:space="preserve">
+    <value>Escolher...</value>
+  </data>
+  <data name="Storage_Open" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="Storage_Defaults" xml:space="preserve">
+    <value>Usar padrão</value>
+  </data>
+  <data name="Storage_CloseGame" xml:space="preserve">
+    <value>Feche o jogo antes de trocar as pastas.</value>
+  </data>
+  <data name="Storage_Saved" xml:space="preserve">
+    <value>Salvo. A próxima execução e o Aquecer Shaders usam estas pastas; os arquivos existentes não foram movidos.</value>
+  </data>
+
+  <data name="Settings_LanguageSection" xml:space="preserve">
+    <value>Idioma do Launcher</value>
+  </data>
+  <data name="Settings_LanguageLabel" xml:space="preserve">
+    <value>Idioma da interface</value>
+  </data>
+  <data name="Settings_LanguageAuto" xml:space="preserve">
+    <value>Automático (idioma do Windows)</value>
+  </data>
+  <data name="Settings_LanguageRestartHint" xml:space="preserve">
+    <value>Reinicie o launcher para aplicar o novo idioma em todas as telas.</value>
+  </data>
+  <data name="Settings_LanguageRestartNow" xml:space="preserve">
+    <value>Reiniciar launcher</value>
+  </data>
+
+  <data name="Common_YesLower" xml:space="preserve">
+    <value>sim</value>
+  </data>
+  <data name="Common_NoLower" xml:space="preserve">
+    <value>não</value>
+  </data>
+  <data name="Common_Browse" xml:space="preserve">
+    <value>Procurar...</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Common_OpenLink" xml:space="preserve">
+    <value>Abrir link</value>
+  </data>
+  <data name="Common_SelectGameExeTitle" xml:space="preserve">
+    <value>Selecionar o executável do jogo descompactado</value>
+  </data>
+  <data name="Common_ExeFileFilter" xml:space="preserve">
+    <value>Arquivos executáveis (*.exe)|*.exe|Todos os arquivos (*.*)|*.*</value>
+  </data>
+
+  <data name="Wizard_WindowTitle" xml:space="preserve">
+    <value>RedHex — Configuração inicial</value>
+  </data>
+  <data name="Wizard_Title" xml:space="preserve">
+    <value>Configuração inicial</value>
+  </data>
+  <data name="Wizard_Subtitle" xml:space="preserve">
+    <value>Escolha uma vez o executável do jogo descompactado. Sempre inicie por este launcher — nunca execute o .exe do jogo diretamente.</value>
+  </data>
+  <data name="Wizard_Step1Title" xml:space="preserve">
+    <value>1. Verificação da pasta do runtime</value>
+  </data>
+  <data name="Wizard_Step2Title" xml:space="preserve">
+    <value>2. Verificação de hardware</value>
+  </data>
+  <data name="Wizard_Step3Title" xml:space="preserve">
+    <value>3. Selecionar executável do jogo</value>
+  </data>
+  <data name="Wizard_Step3Hint" xml:space="preserve">
+    <value>Aponte para o .exe dentro da pasta completa descompactada (deve conter MicrosoftGame.config). Não selecione redhex.exe nem o launcher.</value>
+  </data>
+  <data name="Wizard_FooterNote" xml:space="preserve">
+    <value>Grava config.bat e launcher_prefs.bat em UTF-8 (sem BOM).</value>
+  </data>
+  <data name="Wizard_SaveAndContinue" xml:space="preserve">
+    <value>Salvar e continuar</value>
+  </data>
+  <data name="Wizard_StatusOk" xml:space="preserve">
+    <value>OK — {0}</value>
+  </data>
+
+  <data name="BugReport_WindowTitle" xml:space="preserve">
+    <value>RedHex — Reportar bug (Exportação offline sanitizada)</value>
+  </data>
+  <data name="BugReport_Title" xml:space="preserve">
+    <value>Reportar bug</value>
+  </data>
+  <data name="BugReport_Subtitle" xml:space="preserve">
+    <value>Sem telemetria silenciosa, nunca. Caminhos pessoais, nome de usuário, nome do PC, endereços IP, e-mails e tokens são removidos antes da prévia. Nada sai do seu computador a menos que você salve e compartilhe o zip.</value>
+  </data>
+  <data name="BugReport_WhatLabel" xml:space="preserve">
+    <value>O que aconteceu? (obrigatório)</value>
+  </data>
+  <data name="BugReport_SceneLabel" xml:space="preserve">
+    <value>Onde / qual cena? (ex.: rua na cidade, areia da praia, água aberta, menu)</value>
+  </data>
+  <data name="BugReport_ReproLabel" xml:space="preserve">
+    <value>Consegue reproduzir?</value>
+  </data>
+  <data name="BugReport_ReproYes" xml:space="preserve">
+    <value>sim</value>
+  </data>
+  <data name="BugReport_ReproSometimes" xml:space="preserve">
+    <value>às vezes</value>
+  </data>
+  <data name="BugReport_ReproOnce" xml:space="preserve">
+    <value>uma vez</value>
+  </data>
+  <data name="BugReport_ReproNotSure" xml:space="preserve">
+    <value>não tenho certeza</value>
+  </data>
+  <data name="BugReport_NativeFpsLabel" xml:space="preserve">
+    <value>FPS nativo observado (opcional)</value>
+  </data>
+  <data name="BugReport_FgFpsLabel" xml:space="preserve">
+    <value>FPS com Frame Gen observado (opcional)</value>
+  </data>
+  <data name="BugReport_UsedLauncher" xml:space="preserve">
+    <value>Iniciado pelo RedHex Launcher</value>
+  </data>
+  <data name="BugReport_ScreenshotLabel" xml:space="preserve">
+    <value>Anexar captura de tela (opcional — pressione F3 antes para mostrar o overlay)</value>
+  </data>
+  <data name="BugReport_PickImage" xml:space="preserve">
+    <value>Escolher imagem...</value>
+  </data>
+  <data name="BugReport_ScreenshotWarning" xml:space="preserve">
+    <value>Atenção: imagens não são sanitizadas automaticamente. Recorte ou evite mostrar nomes de arquivos da área de trabalho antes de anexar.</value>
+  </data>
+  <data name="BugReport_PreviewTitle" xml:space="preserve">
+    <value>Prévia da sanitização — Revise antes de salvar</value>
+  </data>
+  <data name="BugReport_PreviewJsonTitle" xml:space="preserve">
+    <value>report.json (sanitizado)</value>
+  </data>
+  <data name="BugReport_PreviewLogTitle" xml:space="preserve">
+    <value>logs/last_run.redacted.log (últimas 250 linhas + erros, sanitizado)</value>
+  </data>
+  <data name="BugReport_BackToForm" xml:space="preserve">
+    <value>Voltar ao formulário</value>
+  </data>
+  <data name="BugReport_PreviewButton" xml:space="preserve">
+    <value>Visualizar pacote sanitizado</value>
+  </data>
+  <data name="BugReport_SendDisabled" xml:space="preserve">
+    <value>Enviar para caixa de entrada (Em breve)</value>
+  </data>
+  <data name="BugReport_SaveZip" xml:space="preserve">
+    <value>Salvar zip no disco</value>
+  </data>
+  <data name="BugReport_PickImageTitle" xml:space="preserve">
+    <value>Anexar captura de tela opcional</value>
+  </data>
+  <data name="BugReport_ImageFileFilter" xml:space="preserve">
+    <value>Arquivos de imagem (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|Todos os arquivos (*.*)|*.*</value>
+  </data>
+  <data name="BugReport_MissingWhatMessage" xml:space="preserve">
+    <value>Descreva o que aconteceu antes de gerar o pacote de diagnóstico.</value>
+  </data>
+  <data name="BugReport_RemovedPrefix" xml:space="preserve">
+    <value>Removido: {0}</value>
+  </data>
+  <data name="BugReport_SaveZipTitle" xml:space="preserve">
+    <value>Salvar zip de diagnóstico sanitizado</value>
+  </data>
+  <data name="BugReport_ZipFileFilter" xml:space="preserve">
+    <value>Arquivos zip (*.zip)|*.zip</value>
+  </data>
+  <data name="BugReport_SavedMessage" xml:space="preserve">
+    <value>Zip de diagnóstico sanitizado salvo:
+{0}
+
+Você pode anexar este zip ao publicar um relato no tópico da comunidade do projeto.</value>
+  </data>
+
+  <data name="App_WindowTitle" xml:space="preserve">
+    <value>RedHex Launcher</value>
+  </data>
+  <data name="App_LauncherSubtitle" xml:space="preserve">
+    <value>Launcher</value>
+  </data>
+
+  <data name="Wave_Placeholder" xml:space="preserve">
+    <value>Wave —</value>
+  </data>
+  <data name="Wave_CheckingSha" xml:space="preserve">
+    <value>Verificando SHA-256...</value>
+  </data>
+  <data name="Wave_Title" xml:space="preserve">
+    <value>Wave {0}</value>
+  </data>
+  <data name="Wave_Unknown" xml:space="preserve">
+    <value>Wave desconhecida</value>
+  </data>
+  <data name="Wave_Missing" xml:space="preserve">
+    <value>ausente</value>
+  </data>
+  <data name="Wave_ShaVerified" xml:space="preserve">
+    <value>SHA verificado</value>
+  </data>
+  <data name="Wave_ShaMismatch" xml:space="preserve">
+    <value>SHA divergente</value>
+  </data>
+  <data name="Wave_ShaShort" xml:space="preserve">
+    <value>SHA {0}</value>
+  </data>
+  <data name="Wave_UnknownValue" xml:space="preserve">
+    <value>desconhecida</value>
+  </data>
+
+  <data name="Nav_FirstRunSetup" xml:space="preserve">
+    <value>Configuração inicial...</value>
+  </data>
+  <data name="Nav_ReportBug" xml:space="preserve">
+    <value>Reportar bug</value>
+  </data>
+  <data name="Nav_Home" xml:space="preserve">
+    <value>Início</value>
+  </data>
+  <data name="Nav_Settings" xml:space="preserve">
+    <value>Configurações e Ajustes</value>
+  </data>
+  <data name="Nav_Tools" xml:space="preserve">
+    <value>Ferramentas</value>
+  </data>
+  <data name="Nav_About" xml:space="preserve">
+    <value>Sobre e Wave</value>
+  </data>
+
+  <data name="Home_Title" xml:space="preserve">
+    <value>Jogar</value>
+  </data>
+  <data name="Home_Subtitle" xml:space="preserve">
+    <value>Sempre inicie por aqui — nunca execute o executável do jogo diretamente. Referência (RX 9060 XT + 7800X3D): ~31 FPS nativo, 62–63 FPS com geração de quadros.</value>
+  </data>
+  <data name="Home_TargetExeTitle" xml:space="preserve">
+    <value>Executável de console alvo (config.bat)</value>
+  </data>
+  <data name="Home_ProfileTitle" xml:space="preserve">
+    <value>Perfil de desempenho</value>
+  </data>
+  <data name="Home_FrameGenCheck" xml:space="preserve">
+    <value>Ativar AMD FidelityFX Frame Generation (HUDLess 2x)</value>
+  </data>
+  <data name="Home_FrameGenHint" xml:space="preserve">
+    <value>Dobra apenas os quadros exibidos. O FPS nativo não muda. Desmarque para benchmark nativo puro ou diagnóstico em placas de 8 GB de VRAM.</value>
+  </data>
+  <data name="Home_SkipIntroCheck" xml:space="preserve">
+    <value>Pular vídeos de introdução (REDHEX_SKIP_INTRO=1)</value>
+  </data>
+  <data name="Home_SkipIntroHint" xml:space="preserve">
+    <value>Avança rapidamente os clipes Bink iniciais até o último quadro antes do mundo 3D começar. Mantém cutscenes e vídeos do jogo intactos.</value>
+  </data>
+  <data name="Home_ShowConsoleCheck" xml:space="preserve">
+    <value>Mostrar janela de console do runtime enquanto joga</value>
+  </data>
+  <data name="Home_Launch" xml:space="preserve">
+    <value>Jogar</value>
+  </data>
+  <data name="Home_WarmShaders" xml:space="preserve">
+    <value>Aquecer Shaders</value>
+  </data>
+  <data name="Home_StatusReady" xml:space="preserve">
+    <value>Pronto</value>
+  </data>
+  <data name="Home_OpenLogs" xml:space="preserve">
+    <value>Abrir Logs</value>
+  </data>
+  <data name="Home_ControlsHint" xml:space="preserve">
+    <value>Controles: F2 ou ~ alterna o mouse | F3 alterna o HUD de desempenho (nativo/FG). Na primeira execução ou com shaders novos, aguarde o banner superior de shaders concluir.</value>
+  </data>
+  <data name="Home_FindingsDefault" xml:space="preserve">
+    <value>Verificado após cada execução. Padrões conhecidos de falha apontam a linha do log e o que fazer.</value>
+  </data>
+  <data name="Home_BlockedPrefix" xml:space="preserve">
+    <value>Bloqueado: {0}</value>
+  </data>
+  <data name="Home_BlockedChecklistFallback" xml:space="preserve">
+    <value>a verificação pré-voo</value>
+  </data>
+  <data name="Home_BlockedByPreflight" xml:space="preserve">
+    <value>Bloqueado por {0}. Corrija os itens em vermelho ou marque "{1}" (o run card registra essa escolha).</value>
+  </data>
+  <data name="Home_VerifiedReady" xml:space="preserve">
+    <value>Executável e pasta do runtime verificados.</value>
+  </data>
+  <data name="Home_Launching" xml:space="preserve">
+    <value>Iniciando {0}...</value>
+  </data>
+  <data name="Home_RunCardError" xml:space="preserve">
+    <value>Não foi possível gravar o run card: {0}</value>
+  </data>
+  <data name="Home_RunningStatus" xml:space="preserve">
+    <value>Em execução (PID {0}) — run card em runs\{1}</value>
+  </data>
+  <data name="Home_ExitedClean" xml:space="preserve">
+    <value>Encerrado normalmente (código 0) após {0:0.0} min.{1}</value>
+  </data>
+  <data name="Home_LaunchFailed" xml:space="preserve">
+    <value>Falha ao iniciar: {0}</value>
+  </data>
+
+  <data name="About_Title" xml:space="preserve">
+    <value>Sobre e Verificação da Wave</value>
+  </data>
+  <data name="About_RuntimeIdentity" xml:space="preserve">
+    <value>Identidade do Runtime</value>
+  </data>
+  <data name="About_DetectedHardware" xml:space="preserve">
+    <value>Hardware Detectado</value>
+  </data>
+  <data name="About_FpsTitle" xml:space="preserve">
+    <value>FPS Nativo vs Geração de Quadros</value>
+  </data>
+  <data name="About_FpsBody" xml:space="preserve">
+    <value>A geração de quadros dobra apenas os quadros exibidos — o FPS nativo não muda. Sempre informe FPS nativo e FPS com FG como dois números separados. Bancada de referência (RX 9060 XT + Ryzen 7 7800X3D): ~31 FPS nativo, 62–63 FPS com geração de quadros.</value>
+  </data>
+  <data name="About_Footer" xml:space="preserve">
+    <value>Licença: GPL-3.0-or-later | Sem telemetria | Sem arquivos de jogo incluídos | github.com/gabrielcorreabsb/RedHex</value>
+  </data>
+  <data name="About_Present" xml:space="preserve">
+    <value>presente</value>
+  </data>
+  <data name="About_Missing" xml:space="preserve">
+    <value>ausente</value>
+  </data>
+  <data name="About_RuntimeNotFound" xml:space="preserve">
+    <value>{0} não encontrado</value>
+  </data>
+  <data name="About_ShaMatch" xml:space="preserve">
+    <value>CONFERE</value>
+  </data>
+  <data name="About_ShaMismatch" xml:space="preserve">
+    <value>DIVERGENTE</value>
+  </data>
+  <data name="About_ShaNotChecked" xml:space="preserve">
+    <value>não verificado / arquivo ausente</value>
+  </data>
+  <data name="About_WaveDetails" xml:space="preserve">
+    <value>Pasta raiz  : {0}
+Wave        : {1} ({2}, commit {3}, {4})
+WAVE.json   : {5}
+Catálogo    : {6}
+SHA Runtime : {7}
+SHA256SUMS  : {8}</value>
+  </data>
+  <data name="About_HwDetails" xml:space="preserve">
+    <value>SO      : {0}
+CPU     : {1} ({2} threads, AVX2={3})
+GPU     : {4} ({5:0.#} GB VRAM, driver {6})
+RAM     : {7:0.#} GB física | {8:0.#} GB virtual livre | Pagefile {9} MB
+SAC     : {10}</value>
+  </data>
+
+  <data name="Profile_balanced_Title" xml:space="preserve">
+    <value>Equilibrado (Padrão, 12–16+ GB VRAM)</value>
+  </data>
+  <data name="Profile_balanced_Blurb" xml:space="preserve">
+    <value>Perfil oficial para 16 GB de RAM / VRAM automática. Escudos completos de segurança, 4 workers de pipeline e 4 thin threads.</value>
+  </data>
+  <data name="Profile_low_commit_Title" xml:space="preserve">
+    <value>Low-Commit NVMe (16 GB RAM / Pagefile pequeno)</value>
+  </data>
+  <data name="Profile_low_commit_Blurb" xml:space="preserve">
+    <value>Força REDHEX_FILE_PHYSICAL=1 para reduzir o uso de commit. Recomendado apenas em SSDs NVMe.</value>
+  </data>
+  <data name="Profile_cbv_exp_Title" xml:space="preserve">
+    <value>FPS Máximo Experimental (PORT_CBV)</value>
+  </data>
+  <data name="Profile_cbv_exp_Blurb" xml:space="preserve">
+    <value>Ativa o port experimental de constant buffers (PORT_CBV=1, PLACE=1, SHADOW=2). Desative se ocorrerem falhas gráficas.</value>
+  </data>
+  <data name="Profile_safe_Title" xml:space="preserve">
+    <value>Modo Seguro (8–12 GB VRAM / Orçamento dinâmico)</value>
+  </data>
+  <data name="Profile_safe_Blurb" xml:space="preserve">
+    <value>Orçamentos validados para 8 GB de VRAM (65% espaço de texturas, 2048 MB alvos, 768 MB buffers). Use com FG desligado ao diagnosticar.</value>
+  </data>
+  <data name="Profile_wave13_fps_Title" xml:space="preserve">
+    <value>Wave 13 FPS Experimental (Opcional)</value>
+  </data>
+  <data name="Profile_wave13_fps_Blurb" xml:space="preserve">
+    <value>Equilibrado com HEAP_RECHECK=0, PIPELINE_WAIT_MS=16 e LANE_CORE=1. Execute Aquecer Shaders antes para preparar os pipelines.</value>
+  </data>
+
+  <data name="Settings_Cat_Display" xml:space="preserve">
+    <value>Vídeo</value>
+  </data>
+  <data name="Settings_Cat_Startup" xml:space="preserve">
+    <value>Inicialização</value>
+  </data>
+  <data name="Settings_Cat_Overlay" xml:space="preserve">
+    <value>Overlay</value>
+  </data>
+  <data name="Settings_Cat_Memory" xml:space="preserve">
+    <value>Memória</value>
+  </data>
+  <data name="Settings_Cat_CPU" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Settings_Cat_Experimental" xml:space="preserve">
+    <value>Experimental</value>
+  </data>
+
+  <data name="Switch_REDHEX_FIDELITYFX_FRAMEGEN_Label" xml:space="preserve">
+    <value>AMD FidelityFX Frame Generation</value>
+  </data>
+  <data name="Switch_REDHEX_FIDELITYFX_FRAMEGEN_Summary" xml:space="preserve">
+    <value>Interpola um quadro exibido entre cada quadro nativo. Dobra o FPS exibido mantendo o FPS nativo inalterado.</value>
+  </data>
+  <data name="Switch_REDHEX_FIDELITYFX_FRAMEGEN_Impact" xml:space="preserve">
+    <value>Movimento mais fluido; adiciona ~1 quadro de latência e ~300–400 MB de VRAM. Desligue para benchmark nativo puro ou diagnóstico em 8 GB.</value>
+  </data>
+  <data name="Switch_REDHEX_SKIP_INTRO_Label" xml:space="preserve">
+    <value>Pular vídeos de introdução</value>
+  </data>
+  <data name="Switch_REDHEX_SKIP_INTRO_Summary" xml:space="preserve">
+    <value>Avança os clipes Bink iniciais até o último quadro antes do mundo 3D começar a renderizar.</value>
+  </data>
+  <data name="Switch_REDHEX_SKIP_INTRO_Impact" xml:space="preserve">
+    <value>Inicialização mais rápida sem alterar arquivos do jogo. Desativa-se automaticamente ao entrar no mundo 3D, preservando vídeos do jogo.</value>
+  </data>
+  <data name="Switch_REDHEX_VSYNC_Label" xml:space="preserve">
+    <value>VSync</value>
+  </data>
+  <data name="Switch_REDHEX_VSYNC_Summary" xml:space="preserve">
+    <value>Sincroniza a apresentação com a taxa de atualização do monitor.</value>
+  </data>
+  <data name="Switch_REDHEX_VSYNC_Impact" xml:space="preserve">
+    <value>Reduz screen tearing ao custo de latência extra de entrada; o Modo Seguro deixa VSync ligado por padrão.</value>
+  </data>
+  <data name="Switch_REDHEX_ALLOW_TEARING_Label" xml:space="preserve">
+    <value>Permitir Tearing</value>
+  </data>
+  <data name="Switch_REDHEX_ALLOW_TEARING_Summary" xml:space="preserve">
+    <value>Permite DXGI_PRESENT_ALLOW_TEARING quando o VSync está desligado (menor latência, ideal para VRR/FreeSync).</value>
+  </data>
+  <data name="Switch_REDHEX_ALLOW_TEARING_Impact" xml:space="preserve">
+    <value>Latência mínima em monitores com FreeSync/VRR.</value>
+  </data>
+  <data name="Switch_REDHEX_FRAMEGEN_HUDLESS_Label" xml:space="preserve">
+    <value>Frame Generation sem HUD (HUD-less)</value>
+  </data>
+  <data name="Switch_REDHEX_FRAMEGEN_HUDLESS_Summary" xml:space="preserve">
+    <value>Envia o backbuffer sem HUD ao FidelityFX Frame Generation para evitar fantasmas na interface.</value>
+  </data>
+  <data name="Switch_REDHEX_FRAMEGEN_HUDLESS_Impact" xml:space="preserve">
+    <value>Minimapa e textos da HUD muito mais nítidos com Frame Generation ativado.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_Label" xml:space="preserve">
+    <value>Overlay de Desempenho (F3)</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_Summary" xml:space="preserve">
+    <value>Exibe o HUD integrado do RedHex (FPS nativo/FG, gráfico de frame time, GPU/VRAM/RAM/CPU). Alterne com F3.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_Impact" xml:space="preserve">
+    <value>Custo desprezível. O banner automático de compilação de shaders aparece sempre que shaders compilam, mesmo com o F3 oculto.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_POS_Label" xml:space="preserve">
+    <value>Canto do Overlay</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_POS_Summary" xml:space="preserve">
+    <value>Escolhe em qual canto da tela o overlay F3 aparece.</value>
+  </data>
+  <data name="Switch_REDHEX_PANEL_POS_Impact" xml:space="preserve">
+    <value>Padrão no canto superior direito para não cobrir textos de missão no superior esquerdo.</value>
+  </data>
+  <data name="Switch_REDHEX_FILE_PHYSICAL_Label" xml:space="preserve">
+    <value>Memória Física em Arquivo</value>
+  </data>
+  <data name="Switch_REDHEX_FILE_PHYSICAL_Summary" xml:space="preserve">
+    <value>Define se a memória física de console usa arquivo em disco em vez de commit em RAM (auto, 1=ligado, 0=desligado).</value>
+  </data>
+  <data name="Switch_REDHEX_FILE_PHYSICAL_Impact" xml:space="preserve">
+    <value>Em 1 (Low-Commit NVMe) reduz drasticamente o commit do Windows em PCs de 16 GB. Evite 1 em HDs ou SSDs SATA lentos.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WORKERS_Label" xml:space="preserve">
+    <value>Workers de Pipeline de Shaders</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WORKERS_Summary" xml:space="preserve">
+    <value>Quantidade de threads em segundo plano compilando pipelines D3D12 do host.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WORKERS_Impact" xml:space="preserve">
+    <value>4 é equilibrado em CPUs de 6 núcleos. Reduzir para 2 deixa a compilação bem mais lenta; prefira aquecer com Aquecer Shaders.</value>
+  </data>
+  <data name="Switch_REDHEX_THIN_THREADS_Label" xml:space="preserve">
+    <value>Threads de Tradução de Command Lists</value>
+  </data>
+  <data name="Switch_REDHEX_THIN_THREADS_Summary" xml:space="preserve">
+    <value>Threads trabalhadoras traduzindo listas de desenho do console em paralelo.</value>
+  </data>
+  <data name="Switch_REDHEX_THIN_THREADS_Impact" xml:space="preserve">
+    <value>4 é o padrão em CPUs 6-core; 6 pode aumentar o FPS nativo em CPUs 6C/12T ou 8C+.</value>
+  </data>
+  <data name="Switch_REDHEX_JOIN_PARTS_Label" xml:space="preserve">
+    <value>Partes de Listas Unificadas</value>
+  </data>
+  <data name="Switch_REDHEX_JOIN_PARTS_Summary" xml:space="preserve">
+    <value>Controla como a tradução de command lists divide o trabalho entre threads.</value>
+  </data>
+  <data name="Switch_REDHEX_JOIN_PARTS_Impact" xml:space="preserve">
+    <value>16 é o padrão; 12 é usado no Modo Seguro.</value>
+  </data>
+  <data name="Switch_REDHEX_SUBMIT_FRAMES_Label" xml:space="preserve">
+    <value>Máximo de Quadros Enviados à Frente</value>
+  </data>
+  <data name="Switch_REDHEX_SUBMIT_FRAMES_Summary" xml:space="preserve">
+    <value>Quantos quadros podem ser submetidos à frente da GPU.</value>
+  </data>
+  <data name="Switch_REDHEX_SUBMIT_FRAMES_Impact" xml:space="preserve">
+    <value>2 oferece maior vazão; 1 reduz VRAM e latência no Modo Seguro.</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_PRIORITY_Label" xml:space="preserve">
+    <value>Prioridade Abaixo do Normal para Helpers</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_PRIORITY_Summary" xml:space="preserve">
+    <value>Executa workers secundários em prioridade abaixo do normal no SO para manter a thread principal responsiva.</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_PRIORITY_Impact" xml:space="preserve">
+    <value>Recomendado ligado em CPUs de 6 núcleos.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_DESCRIPTORS_Label" xml:space="preserve">
+    <value>Hooks de Escrita de Descritores (Port #2)</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_DESCRIPTORS_Summary" xml:space="preserve">
+    <value>Intercepta gravações de descritores do console diretamente para evitar varredura completa dos heaps.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_DESCRIPTORS_Impact" xml:space="preserve">
+    <value>Grande ganho de CPU em cenas densas da cidade. Desativado apenas no Modo Seguro para diagnóstico.</value>
+  </data>
+  <data name="Switch_REDHEX_HEAP_RECHECK_Label" xml:space="preserve">
+    <value>Reverificação de Heap</value>
+  </data>
+  <data name="Switch_REDHEX_HEAP_RECHECK_Summary" xml:space="preserve">
+    <value>Reverifica entradas de descriptor heap buscando mudanças. Desligar (0) economiza CPU no perfil Wave 13 FPS.</value>
+  </data>
+  <data name="Switch_REDHEX_HEAP_RECHECK_Impact" xml:space="preserve">
+    <value>Parte do perfil experimental Wave 13 FPS.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Label" xml:space="preserve">
+    <value>Orçamento de Espera de Pipeline por Quadro (ms)</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Summary" xml:space="preserve">
+    <value>Quanto tempo um quadro aguarda por um pipeline não compilado antes de pular o draw. Deixe padrão (500 ms) ou 16 no Wave 13 FPS após aquecer.</value>
+  </data>
+  <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Impact" xml:space="preserve">
+    <value>Sempre rode Aquecer Shaders antes ao usar 16 ms para que os shaders de iluminação já estejam em cache. Não reduz REDHEX_COMPUTE_WAIT_MS (fica em 5000).</value>
+  </data>
+  <data name="Switch_REDHEX_LANE_CORE_Label" xml:space="preserve">
+    <value>Fixar Núcleo da Lane de Apresentação</value>
+  </data>
+  <data name="Switch_REDHEX_LANE_CORE_Summary" xml:space="preserve">
+    <value>Fixa a thread da lane de apresentação/submissão em seu próprio núcleo de CPU.</value>
+  </data>
+  <data name="Switch_REDHEX_LANE_CORE_Impact" xml:space="preserve">
+    <value>Parte do perfil experimental Wave 13 FPS.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_CBV_Label" xml:space="preserve">
+    <value>Port CBV Experimental</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_CBV_Summary" xml:space="preserve">
+    <value>Ativa REDHEX_PORT_CBV=1, REDHEX_PORT_CBV_PLACE=1 e REDHEX_PORT_CBV_SHADOW=2.</value>
+  </data>
+  <data name="Switch_REDHEX_PORT_CBV_Impact" xml:space="preserve">
+    <value>Pode aumentar o FPS em algumas cenas; desative se notar geometria ausente ou fechamentos.</value>
+  </data>
+
+  <data name="Settings_Subtitle" xml:space="preserve">
+    <value>Passe o mouse ou clique em qualquer ajuste para ler o que ele faz. Invariantes rígidas de segurança (REDHEX_COMPUTE_WAIT_MS=5000, REDHEX_SCALAR_SPLITS=0, escudo RDNA4) permanecem protegidas.</value>
+  </data>
+  <data name="Settings_CustomEnable" xml:space="preserve">
+    <value>Aplicar ajustes personalizados abaixo sobre o perfil selecionado</value>
+  </data>
+  <data name="Settings_Group_DisplayOverlay" xml:space="preserve">
+    <value>Vídeo e Overlay</value>
+  </data>
+  <data name="Settings_Cust_Vsync" xml:space="preserve">
+    <value>VSync (REDHEX_VSYNC)</value>
+  </data>
+  <data name="Settings_Cust_Tearing" xml:space="preserve">
+    <value>Permitir Tearing (REDHEX_ALLOW_TEARING)</value>
+  </data>
+  <data name="Settings_Cust_Hudless" xml:space="preserve">
+    <value>Frame Generation sem HUD (REDHEX_FRAMEGEN_HUDLESS)</value>
+  </data>
+  <data name="Settings_Cust_Overlay" xml:space="preserve">
+    <value>Mostrar overlay F3 ao iniciar (REDHEX_PANEL)</value>
+  </data>
+  <data name="Settings_Cust_OverlayCorner" xml:space="preserve">
+    <value>Canto do overlay</value>
+  </data>
+  <data name="Settings_Corner_TopRight" xml:space="preserve">
+    <value>Superior direito</value>
+  </data>
+  <data name="Settings_Corner_TopLeft" xml:space="preserve">
+    <value>Superior esquerdo</value>
+  </data>
+  <data name="Settings_Corner_BottomRight" xml:space="preserve">
+    <value>Inferior direito</value>
+  </data>
+  <data name="Settings_Corner_BottomLeft" xml:space="preserve">
+    <value>Inferior esquerdo</value>
+  </data>
+  <data name="Settings_Group_MemoryCpu" xml:space="preserve">
+    <value>Memória e CPU</value>
+  </data>
+  <data name="Settings_Cust_FilePhysical" xml:space="preserve">
+    <value>Memória Física em Arquivo (NVMe)</value>
+  </data>
+  <data name="Settings_FilePhys_Auto" xml:space="preserve">
+    <value>automático (NVMe &lt;= 20 GB RAM)</value>
+  </data>
+  <data name="Settings_Cust_PipeWorkers" xml:space="preserve">
+    <value>Workers de pipeline</value>
+  </data>
+  <data name="Settings_Cust_ThinThreads" xml:space="preserve">
+    <value>Threads de tradução</value>
+  </data>
+  <data name="Settings_Cust_JoinParts" xml:space="preserve">
+    <value>Partes de listas unificadas</value>
+  </data>
+  <data name="Settings_Cust_SubmitFrames" xml:space="preserve">
+    <value>Quadros enviados à frente</value>
+  </data>
+  <data name="Settings_Cust_HelperPrio" xml:space="preserve">
+    <value>Prioridade abaixo do normal para helpers</value>
+  </data>
+  <data name="Settings_Cust_PortDesc" xml:space="preserve">
+    <value>Hooks de escrita de descritores (Port #2)</value>
+  </data>
+  <data name="Settings_Group_Experimental" xml:space="preserve">
+    <value>Switches experimentais de FPS</value>
+  </data>
+  <data name="Settings_Cust_HeapRecheck" xml:space="preserve">
+    <value>Reverificação de heap (desmarcar = 0 para Wave 13 FPS)</value>
+  </data>
+  <data name="Settings_Cust_LaneCore" xml:space="preserve">
+    <value>Fixar núcleo da lane de apresentação (REDHEX_LANE_CORE=1)</value>
+  </data>
+  <data name="Settings_Cust_PipeWait" xml:space="preserve">
+    <value>Orçamento de espera de pipeline (ms)</value>
+  </data>
+  <data name="Settings_PipeWaitDefault" xml:space="preserve">
+    <value>(padrão 500 ms)</value>
+  </data>
+  <data name="Settings_Cust_Cbv" xml:space="preserve">
+    <value>Port CBV experimental (PORT_CBV=1 / PLACE=1 / SHADOW=2)</value>
+  </data>
+  <data name="Settings_DetailsHeader" xml:space="preserve">
+    <value>DETALHES DO AJUSTE</value>
+  </data>
+  <data name="Settings_DetailsSelectTitle" xml:space="preserve">
+    <value>Selecione ou passe o mouse sobre um ajuste</value>
+  </data>
+  <data name="Settings_DetailsWhatItDoes" xml:space="preserve">
+    <value>O que faz</value>
+  </data>
+  <data name="Settings_DetailsDefaultSummary" xml:space="preserve">
+    <value>Passe o ponteiro sobre qualquer controle à esquerda para ver o comportamento exato, o padrão e os compromissos.</value>
+  </data>
+  <data name="Settings_DetailsImpactTitle" xml:space="preserve">
+    <value>Impacto em desempenho e estabilidade</value>
+  </data>
+  <data name="Settings_DetailsDefaultImpact" xml:space="preserve">
+    <value>Sem switches inventados: cada controle corresponde diretamente a uma variável de ambiente ativa do runtime.</value>
+  </data>
+  <data name="Settings_UnsetValue" xml:space="preserve">
+    <value>(não definido)</value>
+  </data>
+  <data name="Settings_DetailsDefaultLine" xml:space="preserve">
+    <value>Padrão: {0} | Permitidos: {1}</value>
+  </data>
+  <data name="Settings_SaveJson" xml:space="preserve">
+    <value>Salvar preset JSON...</value>
+  </data>
+  <data name="Settings_LoadJson" xml:space="preserve">
+    <value>Carregar preset JSON...</value>
+  </data>
+  <data name="Settings_ExportBat" xml:space="preserve">
+    <value>Exportar .bat...</value>
+  </data>
+  <data name="Settings_ResetDefaults" xml:space="preserve">
+    <value>Restaurar padrão do perfil</value>
+  </data>
+  <data name="Settings_JsonFilter" xml:space="preserve">
+    <value>Preset JSON (*.json)|*.json</value>
+  </data>
+  <data name="Settings_SavedPresetMsg" xml:space="preserve">
+    <value>Preset salvo em {0}</value>
+  </data>
+  <data name="Settings_LoadFailedMsg" xml:space="preserve">
+    <value>Falha ao carregar preset: {0}</value>
+  </data>
+  <data name="Settings_BatFilter" xml:space="preserve">
+    <value>Arquivo batch (*.bat)|*.bat</value>
+  </data>
+  <data name="Settings_ExportedBatMsg" xml:space="preserve">
+    <value>Arquivo batch UTF-8 (sem BOM) exportado:
+{0}</value>
+  </data>
+
+  <data name="Tools_WarmTitle" xml:space="preserve">
+    <value>Aquecer Shaders (warm --used --jobs 6)</value>
+  </data>
+  <data name="Tools_WarmIntro" xml:space="preserve">
+    <value>Pré-compila shaders registrados em 6 workers para o jogo iniciar fluido e com iluminação completa. Feche o jogo antes de executar.</value>
+  </data>
+  <data name="Tools_WarmStart" xml:space="preserve">
+    <value>Executar Aquecer Shaders</value>
+  </data>
+  <data name="Tools_WarmIdleOutput" xml:space="preserve">
+    <value>Ocioso. Clique em 'Executar Aquecer Shaders' para pré-compilar os shaders.</value>
+  </data>
+  <data name="Tools_WarmNeedConfig" xml:space="preserve">
+    <value>Configure primeiro um runtime válido e o executável do jogo.</value>
+  </data>
+  <data name="Tools_WarmStarting" xml:space="preserve">
+    <value>Iniciando {0} {1}...</value>
+  </data>
+  <data name="Tools_WarmSuccessNoHash" xml:space="preserve">
+    <value>Aquecimento de shaders concluído, mas não foi possível calcular o hash do runtime; o cache não foi registrado.</value>
+  </data>
+  <data name="Tools_WarmCancelled" xml:space="preserve">
+    <value>[Cancelado pelo usuário]</value>
+  </data>
+  <data name="Tools_WarmError" xml:space="preserve">
+    <value>[ERRO] {0}</value>
+  </data>
+  <data name="Tools_WarmLogToggle" xml:space="preserve">
+    <value>Log detalhado do aquecimento</value>
+  </data>
+  <data name="Tools_WarmIdleStatus" xml:space="preserve">
+    <value>Ainda não aquecido para esta build. Execute Aquecer Shaders após a primeira sessão de jogo.</value>
+  </data>
+  <data name="Tools_WarmIdleWarmed" xml:space="preserve">
+    <value>Cache de shaders aquecido para esta build do runtime.</value>
+  </data>
+  <data name="Tools_WarmIdleStale" xml:space="preserve">
+    <value>O cache existente pertence a outra build. Execute Aquecer Shaders para atualizá-lo.</value>
+  </data>
+  <data name="Tools_WarmPreparing" xml:space="preserve">
+    <value>Verificando pipelines registrados...</value>
+  </data>
+  <data name="Tools_WarmRunning" xml:space="preserve">
+    <value>{0:N0} / {1:N0} pipelines · {2} s decorridos</value>
+  </data>
+  <data name="Tools_WarmRunningEta" xml:space="preserve">
+    <value>{0:N0} / {1:N0} pipelines · {2} s decorridos · ~{3} s restantes</value>
+  </data>
+  <data name="Tools_WarmAlreadyCached" xml:space="preserve">
+    <value>Todos os {0:N0} pipelines já estão em cache.</value>
+  </data>
+  <data name="Tools_WarmDoneSummary" xml:space="preserve">
+    <value>Concluídos {0:N0} pipelines em {1} s.</value>
+  </data>
+  <data name="Tools_WarmNoPipelines" xml:space="preserve">
+    <value>Nenhum pipeline registrado ainda — jogue uma vez e depois execute Aquecer Shaders.</value>
+  </data>
+  <data name="Tools_WarmCancelledStatus" xml:space="preserve">
+    <value>Aquecimento de shaders cancelado pelo usuário.</value>
+  </data>
+
+  <data name="Tools_SavesTitle" xml:space="preserve">
+    <value>Backup e Restauração de Saves</value>
+  </data>
+  <data name="Tools_SavesIntro" xml:space="preserve">
+    <value>Copia a pasta de dados (Pastas de armazenamento) para saves-backup\latest e cria um snapshot com data e hora.</value>
+  </data>
+  <data name="Tools_BackupSaves" xml:space="preserve">
+    <value>Fazer backup dos saves</value>
+  </data>
+  <data name="Tools_RestoreSaves" xml:space="preserve">
+    <value>Restaurar último</value>
+  </data>
+  <data name="Tools_BackupCreated" xml:space="preserve">
+    <value>Backup criado: {0}</value>
+  </data>
+  <data name="Tools_RestoreConfirm" xml:space="preserve">
+    <value>Restaurar de saves-backup\latest sobrescreverá sua pasta de dados atual.
+
+Deseja continuar?</value>
+  </data>
+  <data name="Tools_RestoreTitle" xml:space="preserve">
+    <value>RedHex — Restaurar Saves</value>
+  </data>
+  <data name="Tools_RestoreDone" xml:space="preserve">
+    <value>Saves restaurados a partir de saves-backup\latest.</value>
+  </data>
+
+  <data name="Tools_PagefileTitle" xml:space="preserve">
+    <value>Assistente de Pagefile (16 GB RAM)</value>
+  </data>
+  <data name="Tools_PagefileIntro" xml:space="preserve">
+    <value>Configura C:\pagefile.sys para 16–32 GB (exige elevação de Administrador via UAC e reinicialização do Windows). Recomendado em PCs com 16 GB de RAM.</value>
+  </data>
+  <data name="Tools_PagefileButton" xml:space="preserve">
+    <value>Configurar Pagefile (Admin)...</value>
+  </data>
+  <data name="Tools_PagefileConfirm" xml:space="preserve">
+    <value>Isso altera as configurações de memória virtual do Windows (C:\pagefile.sys para 16–32 GB), exige aprovação de Administrador (UAC) e reinicialização do Windows para surtir efeito.
+
+Recomendado para PCs com 16 GB de RAM. Continuar?</value>
+  </data>
+  <data name="Tools_PagefileStarted" xml:space="preserve">
+    <value>Assistente de pagefile iniciado. Após concluir, reinicie o Windows para aplicar a alteração.</value>
+  </data>
+  <data name="Tools_PagefileError" xml:space="preserve">
+    <value>Não foi possível iniciar o assistente de pagefile: {0}</value>
+  </data>
+
+  <data name="Tools_LogsWaveTitle" xml:space="preserve">
+    <value>Logs e Verificação da Wave</value>
+  </data>
+  <data name="Tools_OpenLogsFolder" xml:space="preserve">
+    <value>Abrir pasta de logs</value>
+  </data>
+  <data name="Tools_CheckWaveButton" xml:space="preserve">
+    <value>Verificar nova Wave (GitHub)</value>
+  </data>
+  <data name="Tools_OpenRepoButton" xml:space="preserve">
+    <value>Abrir repositório</value>
+  </data>
+  <data name="Tools_CheckingGitHub" xml:space="preserve">
+    <value>Consultando o GitHub...</value>
+  </data>
+
+  <data name="Tools_VerifyTitle" xml:space="preserve">
+    <value>Verificar / Reparar arquivos do release</value>
+  </data>
+  <data name="Tools_VerifyIntro" xml:space="preserve">
+    <value>Compara todos os arquivos incluídos com release-manifest.json ao lado deste launcher: um arquivo ausente ou alterado indica extração incompleta ou quarentena do antivírus. Nada é baixado; a solução é extrair o zip do release novamente.</value>
+  </data>
+  <data name="Tools_VerifyButton" xml:space="preserve">
+    <value>Verificar / Reparar</value>
+  </data>
+  <data name="Tools_VerifyManifestReady" xml:space="preserve">
+    <value>Release {0} — {1} arquivo(s) listados, compilado em {2}. Clique em Verificar / Reparar para conferir todos os arquivos.</value>
+  </data>
+  <data name="Tools_VerifyNoManifest" xml:space="preserve">
+    <value>release-manifest.json não está ao lado deste launcher. Um zip de release sempre contém esse arquivo; uma pasta modificada ou copiada manualmente não.</value>
+  </data>
+  <data name="Tools_VerifyHashing" xml:space="preserve">
+    <value>Calculando hash de todos os arquivos do release...</value>
+  </data>
+  <data name="Tools_PresentMonMissing" xml:space="preserve">
+    <value>PresentMon não foi encontrado. Baixe com scripts\setup-refs.ps1 -DownloadTools ou execute sem ele.</value>
+  </data>
+
+  <data name="Smoke_RunLength" xml:space="preserve">
+    <value>Duração (s)</value>
+  </data>
+  <data name="Smoke_ConfigsTitle" xml:space="preserve">
+    <value>Configurações</value>
+  </data>
+  <data name="Smoke_FrameGenLabel" xml:space="preserve">
+    <value>Geração de quadros</value>
+  </data>
+  <data name="Smoke_PresentMonLabel" xml:space="preserve">
+    <value>PresentMon (elevado)</value>
+  </data>
+  <data name="Smoke_RouteNote" xml:space="preserve">
+    <value>Você dirige a rota. Mantenha o mesmo save e o mesmo trajeto em todas as execuções; o primeiro minuto de cada execução é descartado pelo analisador.</value>
+  </data>
+  <data name="Smoke_PhaseRemaining" xml:space="preserve">
+    <value>{0} — {1}s restantes nesta fase</value>
+  </data>
+  <data name="Smoke_StoppedStatus" xml:space="preserve">
+    <value>Interrompido. As execuções já concluídas mantiveram seus arquivos na pasta da sessão.</value>
+  </data>
+  <data name="Smoke_ErrorStatus" xml:space="preserve">
+    <value>A/B interrompido: {0}</value>
+  </data>
+  <data name="Smoke_SessionWritten" xml:space="preserve">
+    <value>Sessão salva em {0}</value>
+  </data>
+  <data name="Smoke_StoppingStatus" xml:space="preserve">
+    <value>Parando após a etapa atual...</value>
+  </data>
+  <data name="Smoke_ReportFailed" xml:space="preserve">
+    <value>Falha ao gerar relatório: {0}</value>
+  </data>
+
+  <data name="Validation_MissingRuntimeExe" xml:space="preserve">
+    <value>redhex.exe</value>
+  </data>
+  <data name="Validation_MissingAgilitySdk" xml:space="preserve">
+    <value>D3D12\D3D12Core.dll (Agility SDK do Windows 10)</value>
+  </data>
+  <data name="Validation_RuntimeIncompleteTitle" xml:space="preserve">
+    <value>Pasta do runtime RedHex incompleta</value>
+  </data>
+  <data name="Validation_RuntimeIncompleteDetail" xml:space="preserve">
+    <value>Arquivos obrigatórios do runtime ausentes:
+- {0}
+
+Extraia novamente o pacote completo do RedHex em uma única pasta.</value>
+  </data>
+  <data name="Validation_RuntimeValidTitle" xml:space="preserve">
+    <value>Pasta do runtime válida</value>
+  </data>
+  <data name="Validation_NoExeTitle" xml:space="preserve">
+    <value>Nenhum executável selecionado</value>
+  </data>
+  <data name="Validation_NoExeDetail" xml:space="preserve">
+    <value>Clique em Procurar e escolha o executável do jogo descompactado dentro da pasta completa dele.</value>
+  </data>
+  <data name="Validation_RuntimeSelectedTitle" xml:space="preserve">
+    <value>Esse é o runtime RedHex, não o executável do jogo</value>
+  </data>
+  <data name="Validation_RuntimeSelectedDetail" xml:space="preserve">
+    <value>Selecione o .exe do título de console dentro da pasta do jogo. Não aponte o launcher para redhex.exe nem para o próprio launcher.</value>
+  </data>
+  <data name="Validation_ExeNotFoundTitle" xml:space="preserve">
+    <value>Executável não encontrado</value>
+  </data>
+  <data name="Validation_ExeNotFoundDetail" xml:space="preserve">
+    <value>O arquivo não existe:
+{0}
+
+Clique em Procurar para escolher o caminho correto.</value>
+  </data>
+  <data name="Validation_WrongFolderTitle" xml:space="preserve">
+    <value>Pasta incorreta selecionada (pasta do runtime)</value>
+  </data>
+  <data name="Validation_WrongFolderDetail" xml:space="preserve">
+    <value>O executável do jogo deve ficar na própria pasta completa e descompactada, nunca dentro da pasta do launcher RedHex.</value>
+  </data>
+  <data name="Validation_MissingGameConfigTitle" xml:space="preserve">
+    <value>Pasta do jogo incompleta (falta MicrosoftGame.config)</value>
+  </data>
+  <data name="Validation_MissingGameConfigDetail" xml:space="preserve">
+    <value>Copie toda a pasta do jogo descompactado, não apenas o .exe. Uma pasta completa contém MicrosoftGame.config e as DLLs do título ao lado do executável.</value>
+  </data>
+  <data name="Validation_TitleValidTitle" xml:space="preserve">
+    <value>Pasta do jogo válida</value>
+  </data>
+
+  <data name="Runner_FailedStartRuntime" xml:space="preserve">
+    <value>Falha ao iniciar {0}.</value>
+  </data>
+  <data name="Runner_WarmWhileRunning" xml:space="preserve">
+    <value>Feche o jogo primeiro. O aquecimento de shaders não pode rodar ao mesmo tempo.</value>
+  </data>
+  <data name="Runner_FailedStartWarm" xml:space="preserve">
+    <value>Falha ao iniciar o aquecimento de shaders.</value>
+  </data>
+  <data name="Runner_BackupNoDataFolder" xml:space="preserve">
+    <value>Jogue pelo menos uma vez antes (a pasta de dados ainda não existe).</value>
+  </data>
+  <data name="Runner_RestoreNoBackup" xml:space="preserve">
+    <value>Nenhum backup encontrado em saves-backup\latest.</value>
+  </data>
+  <data name="Runner_PagefileMissing" xml:space="preserve">
+    <value>pagefile_16gb_ram.ps1 não foi encontrado na pasta do runtime.</value>
+  </data>
+  <data name="Runner_WaveCheckHttpError" xml:space="preserve">
+    <value>Não foi possível consultar o GitHub (HTTP {0}). Abra {1} no navegador.</value>
+  </data>
+  <data name="Runner_WaveCheckResult" xml:space="preserve">
+    <value>Local: {0} | Remoto main: {1} ({2}). Sem download automático — abra o GitHub para atualizar.</value>
+  </data>
+  <data name="Runner_WaveCheckFailed" xml:space="preserve">
+    <value>Não foi possível verificar. Abra {0} no navegador.</value>
+  </data>
+  <data name="Runner_Exit_DirectExe" xml:space="preserve">
+    <value>O executável do jogo deve ser iniciado pelo RedHex Launcher — nunca diretamente. xmem.dll e d3d12_xs.dll são fornecidas pelo redhex.exe, não são arquivos ausentes do jogo.</value>
+  </data>
+  <data name="Runner_Exit_FidelityFx" xml:space="preserve">
+    <value>Extração do RedHex incompleta: a pasta fidelityfx está ausente ou incompleta. Extraia o pacote novamente.</value>
+  </data>
+  <data name="Runner_Exit_OutOfMemory" xml:space="preserve">
+    <value>Falta de memória / commit (0x8007000E). Feche navegadores, tente Low-Commit NVMe, execute o assistente de Pagefile de 16 GB em Ferramentas ou use Modo Seguro em GPUs de 8 GB.</value>
+  </data>
+  <data name="Runner_Exit_NoAvx2" xml:space="preserve">
+    <value>Esta CPU não tem suporte a AVX2, exigido pelos binários de Xbox Series.</value>
+  </data>
+  <data name="Runner_Exit_AgilitySdk" xml:space="preserve">
+    <value>D3D12 Agility SDK (D3D12\D3D12Core.dll) está ausente ou falhou ao carregar. Extraia o pacote oficial novamente.</value>
+  </data>
+  <data name="Runner_Exit_EmptyLog" xml:space="preserve">
+    <value>O runtime encerrou com código {0} antes de gravar um log. Tente iniciar mais uma vez (verifique também o Smart App Control do Windows) e depois use Reportar bug.</value>
+  </data>
+  <data name="Runner_Exit_Generic" xml:space="preserve">
+    <value>O runtime encerrou com código {0}. Abra os logs ou clique em Reportar bug para exportar um pacote de diagnóstico sanitizado.</value>
+  </data>
+
+  <data name="Hw_ReadyHeadline" xml:space="preserve">
+    <value>GPU AMD pronta ({0}, {1:0.#} GB VRAM) | {2:0.#} GB RAM</value>
+  </data>
+  <data name="Hw_ReadyDetail" xml:space="preserve">
+    <value>Memória virtual livre: {0:0.#} GB. Perfil recomendado: {1}.</value>
+  </data>
+  <data name="Hw_NoAvx2Headline" xml:space="preserve">
+    <value>CPU sem suporte a AVX2</value>
+  </data>
+  <data name="Hw_NoAvx2Detail" xml:space="preserve">
+    <value>Os binários de Xbox Series exigem instruções AVX2. Esta CPU não consegue executar o título.</value>
+  </data>
+  <data name="Hw_NvidiaHeadline" xml:space="preserve">
+    <value>GPU NVIDIA detectada ({0}) — somente AMD RDNA2+</value>
+  </data>
+  <data name="Hw_NvidiaDetail" xml:space="preserve">
+    <value>Esta build do RedHex é voltada para GPUs AMD RDNA2+. Há uma versão NVIDIA planejada sem data definida. Para GPUs NVIDIA hoje, use o fork da comunidade.</value>
+  </data>
+  <data name="Hw_OpenNvidiaFork" xml:space="preserve">
+    <value>Abrir fork NVIDIA da comunidade</value>
+  </data>
+  <data name="Hw_UnsupportedGpuHeadline" xml:space="preserve">
+    <value>GPU não suportada detectada ({0})</value>
+  </data>
+  <data name="Hw_UnsupportedGpuDetail" xml:space="preserve">
+    <value>Esta build exige uma GPU AMD RDNA2 ou mais nova (séries RX 6000 / 7000 / 9000) com DX12 Ultimate Mesh Shaders.</value>
+  </data>
+  <data name="Hw_Rdna1Headline" xml:space="preserve">
+    <value>GPU AMD antiga detectada ({0})</value>
+  </data>
+  <data name="Hw_Rdna1Detail" xml:space="preserve">
+    <value>DX12 Ultimate Mesh Shaders (RDNA2 RX 6000+ ou mais nova) são obrigatórios. Placas RDNA1 (RX 5000) e anteriores não são suportadas.</value>
+  </data>
+  <data name="Hw_LowVramHeadline" xml:space="preserve">
+    <value>VRAM insuficiente ({0:0.#} GB detectados)</value>
+  </data>
+  <data name="Hw_LowVramDetail" xml:space="preserve">
+    <value>São necessários pelo menos 8 GB de VRAM (6 GB é experimental). GPUs de 4 GB ou menos ficam sem memória ou exibem tela preta.</value>
+  </data>
+  <data name="Hw_6GbVramHeadline" xml:space="preserve">
+    <value>6 GB de VRAM detectados ({0}) — experimental</value>
+  </data>
+  <data name="Hw_6GbVramDetail" xml:space="preserve">
+    <value>Use Modo Seguro com Frame Generation desligado para reduzir a pressão de VRAM.</value>
+  </data>
+  <data name="Hw_8GbVramHeadline" xml:space="preserve">
+    <value>8 GB de VRAM detectados ({0}) — Modo Seguro recomendado</value>
+  </data>
+  <data name="Hw_8GbVramDetail" xml:space="preserve">
+    <value>Modo Seguro (65% espaço de texturas / 2048 MB alvos / 768 MB buffers) foi pré-selecionado para 8 GB estável.</value>
+  </data>
+  <data name="Hw_SacEnforcedHeadline" xml:space="preserve">
+    <value>Smart App Control do Windows está em modo Imposto</value>
+  </data>
+  <data name="Hw_SacEnforcedDetail" xml:space="preserve">
+    <value>O Windows pode bloquear DLLs sem assinatura silenciosamente e encerrar com log vazio. Verifique em Ferramentas ou Segurança do Windows se falhar ao abrir.</value>
+  </data>
+  <data name="Hw_LowCommitHeadline" xml:space="preserve">
+    <value>16 GB de RAM com pouca memória virtual livre ({0:0.#} GB)</value>
+  </data>
+  <data name="Hw_LowCommitDetail" xml:space="preserve">
+    <value>Feche navegadores antes de iniciar, use Low-Commit NVMe ou execute o assistente de Pagefile 16–32 GB em Ferramentas.</value>
+  </data>
+
+  <data name="Preflight_Detail_Cpu" xml:space="preserve">
+    <value>{0} | AVX2 {1}</value>
+  </data>
+  <data name="Preflight_Detail_GpuNoDriver" xml:space="preserve">
+    <value>{0} | driver não informado</value>
+  </data>
+  <data name="Preflight_Detail_Unknown" xml:space="preserve">
+    <value>desconhecido</value>
+  </data>
+  <data name="Preflight_Detail_Memory" xml:space="preserve">
+    <value>pagefile {0} MB | {1:0.#} GB livres para commit (piso {2:0} GB)</value>
+  </data>
+  <data name="Preflight_Detail_RuntimeMissing" xml:space="preserve">
+    <value>executável do runtime não encontrado</value>
+  </data>
+  <data name="Preflight_Detail_CacheWarm" xml:space="preserve">
+    <value>aquecido para {0}</value>
+  </data>
+  <data name="Preflight_Detail_CacheStale" xml:space="preserve">
+    <value>gravado para outra build ({0} no disco)</value>
+  </data>
+  <data name="Preflight_Detail_CacheCold" xml:space="preserve">
+    <value>nenhum aquecimento registrado</value>
+  </data>
+  <data name="Preflight_Detail_ProcClear" xml:space="preserve">
+    <value>livre</value>
+  </data>
+  <data name="Preflight_Word_On" xml:space="preserve">
+    <value>ligado</value>
+  </data>
+  <data name="Preflight_Word_Off" xml:space="preserve">
+    <value>desligado</value>
+  </data>
+  <data name="Preflight_Word_Unreadable" xml:space="preserve">
+    <value>ilegível</value>
+  </data>
+  <data name="Preflight_Detail_GameMode" xml:space="preserve">
+    <value>Modo de Jogo {0} | HAGS {1}</value>
+  </data>
+  <data name="Preflight_Files_NoManifestOrSums" xml:space="preserve">
+    <value>sem release-manifest.json nem SHA256SUMS.txt</value>
+  </data>
+  <data name="Preflight_Files_NoRuntimeExe" xml:space="preserve">
+    <value>redhex.exe não está na pasta do runtime</value>
+  </data>
+  <data name="Preflight_Files_ManifestNoFiles" xml:space="preserve">
+    <value>release-manifest.json não lista arquivos</value>
+  </data>
+  <data name="Preflight_Files_OutsideFolder" xml:space="preserve">
+    <value>{0} (fora da pasta do runtime)</value>
+  </data>
+  <data name="Preflight_Files_MissingList" xml:space="preserve">
+    <value>ausentes: {0}</value>
+  </data>
+  <data name="Preflight_Files_MismatchList" xml:space="preserve">
+    <value>SHA-256 diferente: {0}</value>
+  </data>
+  <data name="Preflight_Files_ManifestNoHashes" xml:space="preserve">
+    <value>release-manifest.json não contém entradas SHA-256</value>
+  </data>
+  <data name="Preflight_Files_ManifestMatch" xml:space="preserve">
+    <value>{0} arquivo(s) conferem com release-manifest.json</value>
+  </data>
+  <data name="Preflight_Files_ManifestUnreadable" xml:space="preserve">
+    <value>release-manifest.json ilegível: {0}</value>
+  </data>
+  <data name="Preflight_Files_SumsEmpty" xml:space="preserve">
+    <value>SHA256SUMS.txt não cita nenhum arquivo presente nesta pasta</value>
+  </data>
+  <data name="Preflight_Files_SumsMatch" xml:space="preserve">
+    <value>{0} arquivo(s) conferem com SHA256SUMS.txt</value>
+  </data>
+  <data name="Preflight_Files_SumsUnreadable" xml:space="preserve">
+    <value>SHA256SUMS.txt ilegível: {0}</value>
+  </data>
+
+  <data name="Verify_NoManifestTitle" xml:space="preserve">
+    <value>Sem manifesto do release</value>
+  </data>
+  <data name="Verify_NoManifestDetail" xml:space="preserve">
+    <value>release-manifest.json não está ao lado do launcher.
+
+Esta pasta não foi gerada por scripts/package-release.ps1 ou foi alterada após a extração. Extraia o zip oficial do RedHex novamente.</value>
+  </data>
+  <data name="Verify_EmptyManifestTitle" xml:space="preserve">
+    <value>Manifesto do release vazio</value>
+  </data>
+  <data name="Verify_EmptyManifestDetail" xml:space="preserve">
+    <value>release-manifest.json não lista arquivos, então nada pôde ser verificado.
+
+Extraia o zip oficial do RedHex novamente.</value>
+  </data>
+  <data name="Verify_RefusedLine" xml:space="preserve">
+    <value>RECUSADO  {0}  (fora da pasta do release)</value>
+  </data>
+  <data name="Verify_MissingLine" xml:space="preserve">
+    <value>AUSENTE   {0}</value>
+  </data>
+  <data name="Verify_ChangedSizeLine" xml:space="preserve">
+    <value>ALTERADO  {0}  ({1} bytes, manifesto indica {2})</value>
+  </data>
+  <data name="Verify_ChangedShaLine" xml:space="preserve">
+    <value>ALTERADO  {0}  (SHA-256 diferente)</value>
+  </data>
+  <data name="Verify_IntactSummary" xml:space="preserve">
+    <value>Release {0} íntegro — {1} arquivo(s) verificados</value>
+  </data>
+  <data name="Verify_IntactDetail" xml:space="preserve">
+    <value>Todos os arquivos conferem com release-manifest.json.
+
+Versão  : {0}
+Commit  : {1}
+Gerado  : {2}</value>
+  </data>
+  <data name="Verify_ProblemsHeader" xml:space="preserve">
+    <value>{0} ausente(s), {1} alterado(s), {2} listado(s).</value>
+  </data>
+  <data name="Verify_ProblemsNote" xml:space="preserve">
+    <value>Nada é baixado automaticamente. Extraia o zip original do
+RedHex {0} novamente sobre esta pasta (ou em uma nova).</value>
+  </data>
+  <data name="Verify_MoreLines" xml:space="preserve">
+    <value>... e mais {0}</value>
+  </data>
+  <data name="Verify_ProblemsSummary" xml:space="preserve">
+    <value>{0} de {1} arquivo(s) ausentes ou alterados</value>
+  </data>
+
+  <data name="Storage_SameFolderError" xml:space="preserve">
+    <value>O cache de shaders e a pasta de dados precisam ser pastas diferentes.</value>
+  </data>
+
+  <data name="Smoke_Log_PresentMonStarted" xml:space="preserve">
+    <value>PresentMon iniciado para esta execução.</value>
+  </data>
+  <data name="Smoke_Log_PresentMonFailed" xml:space="preserve">
+    <value>PresentMon não iniciou ({0}); esta execução não terá captura do PresentMon.</value>
+  </data>
+  <data name="Smoke_Log_RuntimeKilled" xml:space="preserve">
+    <value>O runtime não encerrou após a execução; foi fechado para manter a próxima execução limpa.</value>
+  </data>
+  <data name="Smoke_Log_MeasureScriptMissing" xml:space="preserve">
+    <value>scripts\measure-parse.ps1 não encontrado em {0}; esta execução possui apenas arquivos brutos.</value>
+  </data>
+  <data name="Smoke_Log_MeasureScriptExited" xml:space="preserve">
+    <value>measure-parse.ps1 encerrou com código {0}: {1}</value>
+  </data>
+  <data name="Smoke_Error_HeavyProcessTimeout" xml:space="preserve">
+    <value>Um runtime ou ferramenta de build ainda está rodando; a próxima execução não pode começar enquanto ele usar a GPU.</value>
+  </data>
+
+  <data name="Classifier_Cat_Deviceremoved" xml:space="preserve">
+    <value>Dispositivo removido</value>
+  </data>
+  <data name="Classifier_Cat_Commitpressure" xml:space="preserve">
+    <value>Pressão de commit</value>
+  </data>
+  <data name="Classifier_Cat_Outofmemory" xml:space="preserve">
+    <value>Falta de memória</value>
+  </data>
+  <data name="Classifier_Cat_Pipeline" xml:space="preserve">
+    <value>Pipeline</value>
+  </data>
+  <data name="Classifier_Cat_Configuration" xml:space="preserve">
+    <value>Configuração</value>
+  </data>
+  <data name="Classifier_Cat_Framegeneration" xml:space="preserve">
+    <value>Geração de quadros</value>
+  </data>
+  <data name="Classifier_Cat_Presentation" xml:space="preserve">
+    <value>Apresentação</value>
+  </data>
+  <data name="Classifier_Cat_Gamefolder" xml:space="preserve">
+    <value>Pasta do jogo</value>
+  </data>
+  <data name="Classifier_Cat_CPU" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Classifier_Cat_Pipelinecache" xml:space="preserve">
+    <value>Cache de pipelines</value>
+  </data>
+
+  <data name="Home_SummaryProfileLabel" xml:space="preserve">
+    <value>Perfil</value>
+  </data>
+  <data name="Home_SummaryFgLabel" xml:space="preserve">
+    <value>Frame Gen</value>
+  </data>
+  <data name="Home_SummaryFgOn" xml:space="preserve">
+    <value>LIGADO</value>
+  </data>
+  <data name="Home_SummaryFgOff" xml:space="preserve">
+    <value>DESLIGADO</value>
+  </data>
+  <data name="Home_SummaryPreflightLabel" xml:space="preserve">
+    <value>Pré-voo</value>
+  </data>
+  <data name="Home_SummaryPreflightPending" xml:space="preserve">
+    <value>Verificando...</value>
+  </data>
+  <data name="Home_SummaryPreflightOk" xml:space="preserve">
+    <value>Pronto</value>
+  </data>
+  <data name="Home_SummaryPreflightWarn" xml:space="preserve">
+    <value>{0} aviso(s)</value>
+  </data>
+  <data name="Home_SummaryPreflightBlocked" xml:space="preserve">
+    <value>Bloqueado</value>
+  </data>
+  <data name="Home_PreflightAttentionTitle" xml:space="preserve">
+    <value>Itens de pré-voo que precisam de atenção</value>
+  </data>
+  <data name="Preflight_Action_Pagefile" xml:space="preserve">
+    <value>Assistente de paginação</value>
+  </data>
+  <data name="Preflight_Action_Verify" xml:space="preserve">
+    <value>Verificar arquivos</value>
+  </data>
+
+  <data name="Settings_Impact_Low" xml:space="preserve">
+    <value>Baixo</value>
+  </data>
+  <data name="Settings_Impact_Medium" xml:space="preserve">
+    <value>Médio</value>
+  </data>
+  <data name="Settings_Impact_High" xml:space="preserve">
+    <value>Alto</value>
+  </data>
+  <data name="Settings_Impact_Experimental" xml:space="preserve">
+    <value>Experimental</value>
+  </data>
+  <data name="Settings_DiffMatchesProfile" xml:space="preserve">
+    <value>Igual a {0}</value>
+  </data>
+  <data name="Settings_DiffOverridesCount" xml:space="preserve">
+    <value>{0} ajuste(s) diferente(s) de {1}</value>
+  </data>
+  <data name="Settings_DiffInactive" xml:space="preserve">
+    <value>Usando padrão de {0}</value>
+  </data>
+  <data name="Settings_ModifiedBadge" xml:space="preserve">
+    <value>Alterado</value>
+  </data>
+  <data name="Settings_DetailsProfileValue" xml:space="preserve">
+    <value>Perfil ({0}): {1} | Padrão: {2} | Permitidos: {3}</value>
+  </data>
+
+  <data name="Tools_Subtitle" xml:space="preserve">
+    <value>Gerencie pré-compilação de shaders, pastas de armazenamento, backups de saves, memória virtual e integridade do release.</value>
+  </data>
+  <data name="Tools_Section_Shaders" xml:space="preserve">
+    <value>Shaders</value>
+  </data>
+  <data name="Tools_Section_StorageSaves" xml:space="preserve">
+    <value>Armazenamento e saves</value>
+  </data>
+  <data name="Tools_Section_System" xml:space="preserve">
+    <value>Sistema</value>
+  </data>
+  <data name="Tools_Section_Updates" xml:space="preserve">
+    <value>Atualizações e integridade</value>
+  </data>
+  <data name="Tools_LogsCardTitle" xml:space="preserve">
+    <value>Logs do runtime</value>
+  </data>
+  <data name="Tools_LogsCardIntro" xml:space="preserve">
+    <value>Abre a pasta com logs recentes de execução, run cards e capturas de frame time.</value>
+  </data>
+  <data name="Tools_UpdatesCardTitle" xml:space="preserve">
+    <value>Wave e repositório</value>
+  </data>
+  <data name="Tools_UpdatesCardIntro" xml:space="preserve">
+    <value>Compara sua build local com o GitHub ou abre a página do repositório. Nunca baixa arquivos automaticamente.</value>
+  </data>
+  <data name="Home_ResolutionLabel" xml:space="preserve">
+    <value>Resolução de saída (REDHEX_DISPLAY_MODE)</value>
+  </data>
+  <data name="Home_Res_auto" xml:space="preserve">
+    <value>Automática (padrão do runtime)</value>
+  </data>
+  <data name="Home_Res_1080p" xml:space="preserve">
+    <value>1920 × 1080</value>
+  </data>
+  <data name="Home_Res_1440p" xml:space="preserve">
+    <value>2560 × 1440</value>
+  </data>
+  <data name="Home_Res_4k" xml:space="preserve">
+    <value>3840 × 2160</value>
+  </data>
+  <data name="Home_UpscalerLabel" xml:space="preserve">
+    <value>Upscaler</value>
+  </data>
+  <data name="Home_Up_auto" xml:space="preserve">
+    <value>Automático (FSR 4, cai para FSR 3)</value>
+  </data>
+  <data name="Home_Up_fsr4" xml:space="preserve">
+    <value>FSR 4</value>
+  </data>
+  <data name="Home_Up_fsr3" xml:space="preserve">
+    <value>FSR 3</value>
+  </data>
+  <data name="Home_Up_off" xml:space="preserve">
+    <value>Desligado (desativa o Frame Generation)</value>
+  </data>
+  <data name="Home_FgModeLabel" xml:space="preserve">
+    <value>Tipo de Frame Generation</value>
+  </data>
+  <data name="Home_Fgm_auto" xml:space="preserve">
+    <value>Automático (FSR 3 FG)</value>
+  </data>
+  <data name="Home_Fgm_fsr3" xml:space="preserve">
+    <value>FSR 3 FG</value>
+  </data>
+  <data name="Home_Fgm_fsr4" xml:space="preserve">
+    <value>FSR 4 FG (ML, cai para FSR 3)</value>
+  </data>
+  <data name="Tools_WarmAll" xml:space="preserve">
+    <value>Aquecer todos os pipelines</value>
+  </data>
+  <data name="Tools_WarmAllHint" xml:space="preserve">
+    <value>Compila todos os pipelines conhecidos (cerca de 83 mil), não só os que o jogo já usou. Demora bastante.</value>
+  </data>
+  <data name="Tools_WarmAllConfirm" xml:space="preserve">
+    <value>Aquecer TODOS os pipelines conhecidos?
+
+Isso compila todos os pipelines que o runtime conhece (dezenas de milhares), não só os usados nas suas sessões de jogo anteriores. Pode levar bastante tempo e ocupa a CPU. Não abra o jogo nem testes de GPU durante o processo. Você pode cancelar a qualquer momento; o progresso é mantido.</value>
+  </data>
+  <data name="Tools_WarmJobsLabel" xml:space="preserve">
+    <value>Processos de compilação de shaders:</value>
+  </data>
+  <data name="Tools_WarmJobsDefault" xml:space="preserve">
+    <value>{0} (padrão)</value>
+  </data>
+  <data name="Tools_WarmJobsHint" xml:space="preserve">
+    <value>Mais processos compilam mais rápido, mas cada um usa cerca de 1,5-2 GB de RAM e um núcleo da CPU. Não abra o jogo durante o aquecimento.</value>
+  </data>
+</root>

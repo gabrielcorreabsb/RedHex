@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="title">
+  <title id="title">RedHex: even frames, measured</title>
+  <rect width="1200" height="340" rx="20" fill="#120F12"/>
+
+  <!-- Frame timeline: evenly spaced ticks -->
+  <g stroke="#38272D" stroke-width="2">
+    <path d="M64 292H1136"/>
+    <path d="M64 286V298M198 286V298M332 286V298M466 286V298M600 286V298M734 286V298M868 286V298M1002 286V298M1136 286V298"/>
+  </g>
+
+  <!-- Mark: seven equal frames, equally spaced -->
+  <g transform="translate(88 70)">
+    <g fill="#E8233F">
+      <rect x="0" y="0" width="22" height="66" rx="11"/>
+      <rect x="38" y="35" width="22" height="66" rx="11"/>
+      <rect x="76" y="70" width="22" height="66" rx="11"/>
+      <rect x="152" y="70" width="22" height="66" rx="11"/>
+      <rect x="190" y="35" width="22" height="66" rx="11"/>
+      <rect x="228" y="0" width="22" height="66" rx="11"/>
+    </g>
+    <rect x="114" y="105" width="22" height="66" rx="11" fill="#F7F3F4"/>
+  </g>
+
+  <!-- Wordmark drawn as paths, so it does not depend on installed fonts -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="13" transform="translate(406 108) scale(0.95)">
+    <!-- RED -->
+    <g stroke="#E8233F">
+      <path d="M0 72V0H26C40 0 48 8 48 20S40 40 26 40H0M26 40L48 72"/>
+      <path d="M132 0H88V72H132M88 36H124"/>
+      <path d="M172 0H190C213 0 226 14 226 36S213 72 190 72H172Z"/>
+    </g>
+    <!-- HEX -->
+    <g stroke="#F7F3F4">
+      <path d="M270 0V72M320 0V72M270 36H320"/>
+      <path d="M404 0H360V72H404M360 36H396"/>
+      <path d="M444 0L496 72M496 0L444 72"/>
+    </g>
+  </g>
+
+  <text x="406" y="228" fill="#A9A1A7" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23">Even frames, measured. An experimental runtime for AMD Radeon.</text>
+</svg>

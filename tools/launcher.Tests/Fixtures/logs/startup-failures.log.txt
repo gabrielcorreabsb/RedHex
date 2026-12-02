@@ -1,0 +1,3 @@
+2026-12-01T11:00:00.000Z ERROR redhex_launcher::run: this CPU does not support AVX2, which Xbox Series titles require; set REDHEX_SKIP_CPU_CHECK=1 only if you know the title tolerates it
+2026-12-01T11:00:00.100Z ERROR redhex_launcher::run: the title's own DLLs are missing: sample_title.dll (`--unimplemented zero` runs it anyway)
+2026-12-01T11:00:00.200Z ERROR redhex_gpu::fidelityfx: FidelityFX: the host refused the title's upscaler code=0x80004005 render=2560x1440 output=3840x2160 flags=0x1

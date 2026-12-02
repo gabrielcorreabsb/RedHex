@@ -1,0 +1,130 @@
+<Window x:Class="RedHexLauncher.BugReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RedHexLauncher"
+        Title="{local:Loc BugReport_WindowTitle}"
+        Icon="{StaticResource RedHexMarkImage}"
+        Width="760" Height="640" MinWidth="600" MinHeight="440"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="{StaticResource BgWindow}">
+    <Grid Margin="{StaticResource PaddingPage}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="{local:Loc BugReport_Title}" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{local:Loc BugReport_Subtitle}" Style="{StaticResource PageSubtitle}"/>
+        </StackPanel>
+
+        <!-- Step 1: Form -->
+        <ScrollViewer x:Name="PanelForm" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc BugReport_WhatLabel}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
+                        <TextBox x:Name="TxtWhat" Height="84" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+
+                        <TextBlock Text="{local:Loc BugReport_SceneLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+                        <TextBox x:Name="TxtScene"/>
+
+                        <Grid Margin="{StaticResource MarginTop12}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{local:Loc BugReport_ReproLabel}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
+                                <ComboBox x:Name="CmbRepro" SelectedIndex="0">
+                                    <ComboBoxItem Content="{local:Loc BugReport_ReproYes}" Tag="yes"/>
+                                    <ComboBoxItem Content="{local:Loc BugReport_ReproSometimes}" Tag="sometimes"/>
+                                    <ComboBoxItem Content="{local:Loc BugReport_ReproOnce}" Tag="once"/>
+                                    <ComboBoxItem Content="{local:Loc BugReport_ReproNotSure}" Tag="not sure"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{local:Loc BugReport_NativeFpsLabel}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
+                                <TextBox x:Name="TxtNativeFps"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{local:Loc BugReport_FgFpsLabel}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
+                                <TextBox x:Name="TxtFgFps"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <CheckBox x:Name="ChkUsedLauncher" Content="{local:Loc BugReport_UsedLauncher}" IsChecked="True" Margin="{StaticResource MarginTop12}"/>
+
+                        <TextBlock Text="{local:Loc BugReport_ScreenshotLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtScreenshot" Grid.Column="0" IsReadOnly="True" FontFamily="Consolas" Margin="0,0,8,0"/>
+                            <Button Grid.Column="1" Content="{local:Loc BugReport_PickImage}" Style="{StaticResource SecondaryButton}" Click="BtnPickShot_Click"/>
+                        </Grid>
+                        <TextBlock Text="{local:Loc BugReport_ScreenshotWarning}"
+                                   Foreground="{StaticResource StatusWarn}" FontSize="11.5" Margin="{StaticResource MarginTop4}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Step 2: Sanitized Preview -->
+        <Grid x:Name="PanelPreview" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource CardBorderCompact}" Margin="{StaticResource MarginBottom8}">
+                <StackPanel>
+                    <TextBlock Text="{local:Loc BugReport_PreviewTitle}" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock x:Name="TxtRedactionSummary" Foreground="{StaticResource StatusOk}" Margin="{StaticResource MarginTop4}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="{StaticResource MarginBottom8}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="{local:Loc BugReport_PreviewJsonTitle}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
+                <TextBox x:Name="TxtPreviewJson" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="11.5"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+            </Grid>
+
+            <Grid Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="{local:Loc BugReport_PreviewLogTitle}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
+                <TextBox x:Name="TxtPreviewLog" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="11.5"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+            </Grid>
+        </Grid>
+
+        <!-- Footer actions -->
+        <DockPanel Grid.Row="2" Margin="{StaticResource MarginTop12}">
+            <WrapPanel DockPanel.Dock="Right">
+                <Button Content="{local:Loc Common_Cancel}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" IsCancel="True"/>
+                <Button x:Name="BtnBuildPreview" Content="{local:Loc BugReport_PreviewButton}" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4"
+                        Click="BtnBuildPreview_Click"/>
+                <Button x:Name="BtnSendDisabled" Content="{local:Loc BugReport_SendDisabled}" Style="{StaticResource SecondaryButton}"
+                        IsEnabled="False" Visibility="Collapsed" Margin="0,0,8,4"/>
+                <Button x:Name="BtnSaveZip" Content="{local:Loc BugReport_SaveZip}" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4"
+                        Visibility="Collapsed" Click="BtnSaveZip_Click"/>
+            </WrapPanel>
+            <Button x:Name="BtnBack" HorizontalAlignment="Left" Content="{local:Loc BugReport_BackToForm}" Style="{StaticResource SecondaryButton}"
+                    Visibility="Collapsed" Margin="0,0,8,4" Click="BtnBack_Click"/>
+        </DockPanel>
+    </Grid>
+</Window>

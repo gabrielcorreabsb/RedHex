@@ -1,0 +1,64 @@
+name: Bug Report / Performance Issue
+description: Report a crash, black screen, visual artifact or low FPS in a RedHex build
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        - **Scope:** RedHex is source only and targets AMD Radeon (RDNA2 and newer). If the bug also happens with an upstream release, report it upstream.
+        - **Asset policy:** never attach or link game files, dumps, executables, shaders or screenshots of the game.
+        - **Privacy:** remove personal paths and names from logs before pasting them.
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and OS
+      description: GPU and VRAM, driver, CPU, RAM, Windows version, drive type, pagefile size
+    validations:
+      required: true
+
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: Commit hash and build profile (release or diag)
+    validations:
+      required: true
+
+  - type: textarea
+    id: launch
+    attributes:
+      label: How you started it
+      description: scripts/play.ps1 or the launcher, the console profile, and any switches you set
+    validations:
+      required: true
+
+  - type: dropdown
+    id: framegen
+    attributes:
+      label: Frame generation and shader cache
+      options:
+        - "Frame generation off, cold cache"
+        - "Frame generation off, warm cache"
+        - "Frame generation on, cold cache"
+        - "Frame generation on, warm cache"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Steps to reproduce. For performance, give native FPS apart from displayed FPS.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log of the failed run
+      description: The last 100 lines or so.
+      render: text
+    validations:
+      required: false

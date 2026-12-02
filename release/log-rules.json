@@ -1,0 +1,155 @@
+{
+  "format": "redhex-log-rules",
+  "format_version": 1,
+  "notes": [
+    "Post-run failure classifier for the launcher. Each pattern was checked against the Rust source that emits the line, and the source field names that file; the pattern matches the message text, not a guess.",
+    "Patterns are .NET regular expressions, matched case-insensitively against one log line at a time. Keep them narrow: a rule that fires on healthy runs is worse than no rule.",
+    "Severity: error means the run failed or lost the device; warn means it degraded but continued; info is worth knowing."
+  ],
+  "rules": [
+    {
+      "id": "device-removed-ahead",
+      "pattern": "host GPU device removed after \\d+ submissions sent ahead",
+      "category": "Device removed",
+      "severity": "error",
+      "hint": "The GPU device was removed while several frames were in flight. Usually a driver timeout (TDR) or an overclock. Reset Adrenalin tuning to defaults, close overlays, and try one run at stock clocks.",
+      "hint_pt_br": "O dispositivo de GPU foi removido com varios quadros em voo. Normalmente e timeout do driver (TDR) ou overclock. Volte o Adrenalin ao padrao, feche overlays e tente uma execucao em clocks de fabrica.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "device-removed-submission",
+      "pattern": "host GPU device removed after a submission",
+      "category": "Device removed",
+      "severity": "error",
+      "hint": "The GPU device was removed during a submission. The same advice as for a submission-ahead removal applies: stock clocks, no overlays, then re-measure.",
+      "hint_pt_br": "O dispositivo de GPU foi removido durante uma submissao. Vale o mesmo conselho da remocao com quadros em voo: clocks de fabrica, sem overlays, depois re-medir.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "device-removed-any",
+      "pattern": "device removed",
+      "category": "Device removed",
+      "severity": "error",
+      "hint": "A line mentions a removed device. Read the lines around it for the submission counts; the run is not usable as a measurement.",
+      "hint_pt_br": "Uma linha cita dispositivo removido. Leia as linhas em volta para as contagens de submissao; a execucao nao serve como medicao.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "commit-pressure",
+      "pattern": "host memory pressure: reclaiming idle upload storage",
+      "category": "Commit pressure",
+      "severity": "warn",
+      "hint": "Windows commit ran low enough that idle upload storage was reclaimed. Close browsers and chat clients, raise the pagefile, or pick Low-Commit NVMe before measuring again.",
+      "hint_pt_br": "O commit do Windows ficou baixo e o runtime recuperou armazenamento ocioso. Feche navegadores e chats, aumente o pagefile ou escolha Low-Commit NVMe antes de medir de novo.",
+      "source": "crates/redhex-gpu/src/residency.rs"
+    },
+    {
+      "id": "commit-reclaim-empty",
+      "pattern": "commit reclaim gave nothing back",
+      "category": "Commit pressure",
+      "severity": "warn",
+      "hint": "A commit reclaim found nothing to give back, so the machine is already tight. Free memory or enlarge the pagefile before the next run.",
+      "hint_pt_br": "A recuperacao de commit nao devolveu nada, ou seja, a maquina ja esta apertada. Libere memoria ou aumente o pagefile antes da proxima execucao.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "physical-commit-failed",
+      "pattern": "physical pages not committed for a write",
+      "category": "Commit pressure",
+      "severity": "warn",
+      "hint": "File-backed physical memory could not be committed for a write. That is the Low-Commit NVMe path failing; switch REDHEX_FILE_PHYSICAL to auto or 0 for this run.",
+      "hint_pt_br": "Nao foi possivel confirmar paginas fisicas em arquivo para uma escrita. Esse e o caminho do Low-Commit NVMe falhando; use REDHEX_FILE_PHYSICAL em auto ou 0 nesta execucao.",
+      "source": "crates/redhex-hle/src/modules/xmem.rs"
+    },
+    {
+      "id": "out-of-memory",
+      "pattern": "0x8007000E|out of memory",
+      "category": "Out of memory",
+      "severity": "error",
+      "hint": "An allocation ran out of memory or commit. Close other applications, use Safe Mode on 8 GB cards, run the pagefile helper on 16 GB machines, then measure again.",
+      "hint_pt_br": "Uma alocacao ficou sem memoria ou commit. Feche outros aplicativos, use Safe Mode em placas de 8 GB, rode o auxiliar de pagefile em maquinas de 16 GB e meca de novo.",
+      "source": "docs/GUI-LAUNCHER-SPEC.md"
+    },
+    {
+      "id": "pipeline-refused",
+      "pattern": "host pipeline refused",
+      "category": "Pipeline",
+      "severity": "warn",
+      "hint": "A host pipeline was refused, so its draw is skipped until it compiles. Warm shaders first; if it persists in a warmed run, record the shader hash in the report.",
+      "hint_pt_br": "Um pipeline do host foi recusado, entao o draw fica pulado ate compilar. Aqueza os shaders antes; se persistir numa execucao aquecida, registre o hash do shader no relatorio.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "no-host-pipeline",
+      "pattern": "no host pipeline:",
+      "category": "Pipeline",
+      "severity": "warn",
+      "hint": "A draw was skipped because no host pipeline existed yet. Expected during the first minutes of a cold cache; not expected after a warm run.",
+      "hint_pt_br": "Um draw foi pulado porque ainda nao havia pipeline do host. Normal nos primeiros minutos de cache frio; nao e esperado depois de aquecer.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "skip-pipelines-bad",
+      "pattern": "REDHEX_SKIP_PIPELINES expects 16-digit shader hashes",
+      "category": "Configuration",
+      "severity": "error",
+      "hint": "The crash-shader shield value is malformed, so it is not protecting the RDNA4 crash shader. Restore the value the launcher sets and re-launch.",
+      "hint_pt_br": "O valor do escudo de shaders de crash esta malformado e nao protege o shader de crash do RDNA4. Restaure o valor que o launcher define e lance de novo.",
+      "source": "crates/redhex-gpu/src/pipeline.rs"
+    },
+    {
+      "id": "framegen-off",
+      "pattern": "FidelityFX frame generation: .*(; off|without it)",
+      "category": "Frame generation",
+      "severity": "warn",
+      "hint": "Frame generation switched itself off at runtime. A displayed-FPS block from this run would be a native figure in disguise; measure FG separately.",
+      "hint_pt_br": "A geracao de quadros se desligou em tempo de execucao. Um bloco de FPS exibido desta execucao seria um numero nativo disfarcado; meca FG separadamente.",
+      "source": "crates/redhex-gpu/src/framegen.rs"
+    },
+    {
+      "id": "swap-chain-tearing-refused",
+      "pattern": "swap chain refused DXGI_PRESENT_ALLOW_TEARING",
+      "category": "Presentation",
+      "severity": "info",
+      "hint": "The swap chain refused tearing and fell back to a vsynced present. Latency changes, frame pacing does not; note it in the report.",
+      "hint_pt_br": "A swap chain recusou tearing e caiu para um present com vsync. A latencia muda, o ritmo de quadros nao; anote no relatorio.",
+      "source": "crates/redhex-gpu/src/host.rs"
+    },
+    {
+      "id": "upscaler-refused",
+      "pattern": "FidelityFX: the host refused the title's upscaler",
+      "category": "Presentation",
+      "severity": "error",
+      "hint": "The host refused the title's upscaler, so the picture may not be what the preset promises. Re-extract the fidelityfx folder from the official release.",
+      "hint_pt_br": "O host recusou o upscaler do titulo, entao a imagem pode nao ser a que o preset promete. Reextraia a pasta fidelityfx da versao oficial.",
+      "source": "crates/redhex-hle/src/modules/fidelityfx.rs"
+    },
+    {
+      "id": "title-dlls-missing",
+      "pattern": "the title's own DLLs are missing",
+      "category": "Game folder",
+      "severity": "error",
+      "hint": "The title's own DLLs are missing next to the executable. Copy the whole unpacked game folder, not just the .exe, and launch again.",
+      "hint_pt_br": "Faltam DLLs do proprio titulo ao lado do executavel. Copie a pasta inteira do jogo descompactado, nao so o .exe, e lance de novo.",
+      "source": "apps/redhex/src/run.rs"
+    },
+    {
+      "id": "cpu-no-avx2",
+      "pattern": "this CPU does not support AVX2",
+      "category": "CPU",
+      "severity": "error",
+      "hint": "The runtime refused to start because the CPU has no AVX2. The series binaries need it; there is no launcher-side fix.",
+      "hint_pt_br": "O runtime recusou iniciar porque a CPU nao tem AVX2. Os binarios de series precisam dela; nao ha correcao no launcher.",
+      "source": "apps/redhex/src/run.rs"
+    },
+    {
+      "id": "library-not-saved",
+      "pattern": "host pipeline library not saved|no host pipeline library",
+      "category": "Pipeline cache",
+      "severity": "warn",
+      "hint": "The pipeline library was not saved or not found, so the next launch compiles again. Check that the cache folder is writable, then warm once more.",
+      "hint_pt_br": "A biblioteca de pipelines nao foi salva ou nao foi encontrada, entao a proxima execucao compila de novo. Confira se a pasta cache e gravavel e aqueza outra vez.",
+      "source": "crates/redhex-gpu/src/pipeline/library.rs"
+    }
+  ]
+}

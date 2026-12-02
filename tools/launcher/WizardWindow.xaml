@@ -1,0 +1,73 @@
+<Window x:Class="RedHexLauncher.WizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RedHexLauncher"
+        Title="{local:Loc Wizard_WindowTitle}"
+        Icon="{StaticResource RedHexMarkImage}"
+        Width="660" Height="520" MinWidth="540" MinHeight="440"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="{StaticResource BgWindow}">
+    <Grid Margin="{StaticResource PaddingPage}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="{local:Loc Wizard_Title}" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{local:Loc Wizard_Subtitle}" Style="{StaticResource PageSubtitle}"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- Step 1: Runtime check -->
+                <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc Wizard_Step1Title}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
+                        <TextBlock x:Name="TxtRuntimeStatus" Style="{StaticResource BodyMuted}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Step 2: Hardware check -->
+                <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc Wizard_Step2Title}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
+                        <TextBlock x:Name="TxtHwHeadline" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock x:Name="TxtHwDetail" Style="{StaticResource BodyMuted}" Margin="{StaticResource MarginTop4}"/>
+                        <Button x:Name="BtnExternalFork" Content="{local:Loc Hw_OpenNvidiaFork}" Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Left" Margin="{StaticResource MarginTop8}" Visibility="Collapsed" Click="BtnExternalFork_Click"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Step 3: Game executable -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <TextBlock Text="{local:Loc Wizard_Step3Title}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
+                        <TextBlock Text="{local:Loc Wizard_Step3Hint}" Style="{StaticResource BodyMuted}" Margin="{StaticResource MarginBottom8}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtGameExe" Grid.Column="0" FontFamily="Consolas" Margin="0,0,8,0"
+                                     TextChanged="TxtGameExe_TextChanged"/>
+                            <Button Grid.Column="1" Content="{local:Loc Common_Browse}" Style="{StaticResource SecondaryButton}" Click="BtnBrowse_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="TxtGameValidation" TextWrapping="Wrap" Margin="{StaticResource MarginTop8}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="2" Margin="{StaticResource MarginTop16}">
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                <Button Content="{local:Loc Common_Cancel}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" IsCancel="True"/>
+                <Button x:Name="BtnFinish" Content="{local:Loc Wizard_SaveAndContinue}" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4"
+                        IsEnabled="False" Click="BtnFinish_Click"/>
+            </WrapPanel>
+            <TextBlock Text="{local:Loc Wizard_FooterNote}"
+                       Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        </DockPanel>
+    </Grid>
+</Window>

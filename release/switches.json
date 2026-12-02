@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "generatedFrom": "tools/launcher/Services/EnvCatalog.cs",
+  "switches": [
+    {
+      "key": "REDHEX_FIDELITYFX_FRAMEGEN",
+      "label": "AMD FidelityFX Frame Generation",
+      "category": "Display",
+      "summary": "Interpolates one displayed frame between each native frame. Doubles displayed FPS while native FPS stays unchanged.",
+      "impact": "Smoother motion; adds ~1 frame latency and ~300-400 MB VRAM. Turn OFF for pure native benchmarking or 8 GB VRAM troubleshooting.",
+      "default": "1",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_SKIP_INTRO",
+      "label": "Skip startup intro videos",
+      "category": "Startup",
+      "summary": "Fast-forwards pre-roll Bink boot clips right to their last frame before 3D world rendering begins.",
+      "impact": "Faster startup without touching game files. Automatically disables itself once the 3D world loads, leaving in-game videos untouched.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_VSYNC",
+      "label": "VSync",
+      "category": "Display",
+      "summary": "Synchronizes presentation to monitor refresh rate.",
+      "impact": "Reduces screen tearing at the cost of extra input latency; Safe Mode defaults VSync ON.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_ALLOW_TEARING",
+      "label": "Allow Tearing",
+      "category": "Display",
+      "summary": "Permits DXGI_PRESENT_ALLOW_TEARING when VSync is off (lowest latency, VRR/FreeSync friendly).",
+      "impact": "Minimal latency on FreeSync/VRR monitors.",
+      "default": "1",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_FRAMEGEN_HUDLESS",
+      "label": "HUD-less Frame Generation",
+      "category": "Display",
+      "summary": "Passes the HUD-less backbuffer to FidelityFX Frame Generation to prevent UI ghosting.",
+      "impact": "Sharper minimap and HUD text when Frame Generation is ON.",
+      "default": "1",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_PANEL",
+      "label": "F3 Performance Overlay",
+      "category": "Overlay",
+      "summary": "Shows the built-in RedHex telemetry HUD (native/FG FPS, frame-time graph, GPU/VRAM/RAM/CPU). Toggle anytime with F3.",
+      "impact": "Negligible overhead. The automatic shader-compilation banner appears whenever shaders compile even if F3 is hidden.",
+      "default": "1",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_PANEL_POS",
+      "label": "Overlay Corner",
+      "category": "Overlay",
+      "summary": "Selects which screen corner holds the F3 overlay.",
+      "impact": "Defaults to top-right so top-left quest text stays clear.",
+      "default": "top-right",
+      "allowed": [
+        "top-right",
+        "top-left",
+        "bottom-right",
+        "bottom-left"
+      ]
+    },
+    {
+      "key": "REDHEX_FILE_PHYSICAL",
+      "label": "File-backed Physical Memory",
+      "category": "Memory",
+      "summary": "Controls whether console physical memory backs onto a disk file instead of RAM commit (auto, 1=on, 0=off).",
+      "impact": "Setting 1 (Low-Commit NVMe) cuts Windows commit usage dramatically on 16 GB RAM PCs. Avoid 1 on slow SATA/HDD drives.",
+      "default": "auto",
+      "allowed": [
+        "auto",
+        "1",
+        "0"
+      ]
+    },
+    {
+      "key": "REDHEX_PIPELINE_WORKERS",
+      "label": "Shader Pipeline Workers",
+      "category": "CPU",
+      "summary": "Number of background worker threads compiling host D3D12 pipelines.",
+      "impact": "4 is balanced on 6-core CPUs. Lowering to 2 slows shader compilation noticeably; pre-warm with Warm Shaders instead.",
+      "default": "4",
+      "allowed": [
+        "2",
+        "4",
+        "6"
+      ]
+    },
+    {
+      "key": "REDHEX_THIN_THREADS",
+      "label": "Command-List Translation Threads",
+      "category": "CPU",
+      "summary": "Worker threads translating console draw lists in parallel.",
+      "impact": "4 is default on 6-core CPUs; 6 may raise native FPS on 6C/12T or 8C+ CPUs.",
+      "default": "4",
+      "allowed": [
+        "4",
+        "6",
+        "8"
+      ]
+    },
+    {
+      "key": "REDHEX_JOIN_PARTS",
+      "label": "Joined List Parts",
+      "category": "CPU",
+      "summary": "Controls how command list translation splits work across threads.",
+      "impact": "16 is default; 12 is used in Safe Mode.",
+      "default": "16",
+      "allowed": [
+        "8",
+        "12",
+        "16"
+      ]
+    },
+    {
+      "key": "REDHEX_SUBMIT_FRAMES",
+      "label": "Max In-Flight Submit Frames",
+      "category": "CPU",
+      "summary": "How many frames may be submitted ahead of the GPU.",
+      "impact": "2 gives higher throughput; 1 reduces VRAM/latency in Safe Mode.",
+      "default": "2",
+      "allowed": [
+        "1",
+        "2"
+      ]
+    },
+    {
+      "key": "REDHEX_HELPER_PRIORITY",
+      "label": "Below-Normal Helper Priority",
+      "category": "CPU",
+      "summary": "Runs background workers at below-normal OS priority so main render threads stay responsive.",
+      "impact": "Recommended ON on 6-core CPUs.",
+      "default": "1",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_PORT_DESCRIPTORS",
+      "label": "Descriptor Write Hooks (Port #2)",
+      "category": "CPU",
+      "summary": "Intercepts console descriptor stores directly to avoid scanning full heaps.",
+      "impact": "Major CPU win in dense city scenes. Disabled only in Safe Mode troubleshooting.",
+      "default": "1",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_HEAP_RECHECK",
+      "label": "Heap Recheck",
+      "category": "Experimental",
+      "summary": "Re-checks descriptor heap entries for changes. Turning OFF (0) saves CPU in Wave 13 FPS profile.",
+      "impact": "Part of Wave 13 FPS experimental profile.",
+      "default": "1",
+      "allowed": [
+        "1",
+        "0"
+      ]
+    },
+    {
+      "key": "REDHEX_PIPELINE_WAIT_MS",
+      "label": "Per-Frame Pipeline Wait Budget (ms)",
+      "category": "Experimental",
+      "summary": "How long a frame waits for an uncompiled pipeline before skipping the draw. Leave blank for default (500 ms), or 16 in Wave 13 FPS after warming shaders.",
+      "impact": "Always run Warm Shaders first when using 16 ms so lighting shaders are already cached. Does NOT lower REDHEX_COMPUTE_WAIT_MS (stays 5000).",
+      "default": "",
+      "allowed": [
+        "",
+        "16",
+        "24",
+        "100"
+      ]
+    },
+    {
+      "key": "REDHEX_LANE_CORE",
+      "label": "Pin Presenting Lane Core",
+      "category": "Experimental",
+      "summary": "Pins the presenting/submitting lane thread to its own CPU core.",
+      "impact": "Part of Wave 13 FPS experimental profile.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_PORT_CBV",
+      "label": "Experimental CBV Port",
+      "category": "Experimental",
+      "summary": "Enables REDHEX_PORT_CBV=1, REDHEX_PORT_CBV_PLACE=1, REDHEX_PORT_CBV_SHADOW=2.",
+      "impact": "Can increase FPS on some scenes; disable if you see missing geometry or crashes.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    }
+  ]
+}

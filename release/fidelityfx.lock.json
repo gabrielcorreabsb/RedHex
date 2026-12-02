@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "sdk": "AMD FidelityFX SDK",
+  "sdk_tag": "v2.4.0",
+  "sdk_commit": "7539ae8b6568ad29ed78a753404351daf3b5cca7",
+  "source_url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/archive/refs/tags/v2.4.0.zip",
+  "source_sha256": "27120e3bbe0d0b30213825ad40f19077563f04f04572e252109a392d5fb522cb",
+  "source_size": 254235565,
+  "expected_signer": "Advanced Micro Devices",
+  "license": {
+    "archive_path": "Kits/FidelityFX/docs/license.md",
+    "dest_name": "LICENSE-FidelityFX.txt",
+    "sha256": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb",
+    "size": 65770
+  },
+  "files": [
+    {
+      "name": "amd_fidelityfx_loader_dx12.dll",
+      "archive_path": "Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll",
+      "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
+      "size": 39184
+    },
+    {
+      "name": "amd_fidelityfx_upscaler_dx12.dll",
+      "archive_path": "Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
+      "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
+      "size": 57664272
+    },
+    {
+      "name": "amd_fidelityfx_framegeneration_dx12.dll",
+      "archive_path": "Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll",
+      "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
+      "size": 29679376
+    }
+  ]
+}

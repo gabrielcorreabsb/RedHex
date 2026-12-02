@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" role="img" aria-labelledby="title">
+  <title id="title">RedHex mark</title>
+  <defs>
+    <linearGradient id="nightBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1C171D"/>
+      <stop offset="100%" stop-color="#100D11"/>
+    </linearGradient>
+    <linearGradient id="redBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF3B57"/>
+      <stop offset="55%" stop-color="#E8233F"/>
+      <stop offset="100%" stop-color="#C21832"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="312" height="312" rx="68" fill="url(#nightBg)" stroke="#3D202A" stroke-width="4"/>
+  <rect x="44" y="264" width="232" height="4" rx="2" fill="#3B242B"/>
+  <g transform="translate(34 60)">
+    <g fill="url(#redBar)">
+      <rect x="0" y="0" width="24" height="78" rx="12"/>
+      <rect x="38" y="32" width="24" height="78" rx="12"/>
+      <rect x="76" y="64" width="24" height="78" rx="12"/>
+      <rect x="152" y="64" width="24" height="78" rx="12"/>
+      <rect x="190" y="32" width="24" height="78" rx="12"/>
+      <rect x="228" y="0" width="24" height="78" rx="12"/>
+    </g>
+    <rect x="114" y="96" width="24" height="78" rx="12" fill="#F7F3F4"/>
+  </g>
+</svg>

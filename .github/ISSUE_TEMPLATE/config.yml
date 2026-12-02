@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Using an upstream release?
+    url: https://github.com/eikkapine/redhex-runtime
+    about: RedHex publishes no releases. Report problems with an upstream release to upstream.
+  - name: Looking for NVIDIA GPU support?
+    url: https://codeberg.org/TrustNo1-Coder/Darner
+    about: RedHex targets AMD Radeon only.

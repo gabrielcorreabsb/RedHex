@@ -1,0 +1,6 @@
+2026-12-01T09:41:07.123Z  INFO redhex_gpu::host: 31.4 fps, 31.8 ms/frame (18.2 preparing: copies 6.1 ms 42.0 MB, textures 3.4 ms 12.0 MB; 9.1 on the GPU; 2.0 copying back 3.0 MB), 4104 draws/frame
+2026-12-01T09:41:22.140Z  INFO redhex_gpu::host: gpu memory heartbeat vram_mb=10400 vram_budget_mb=15800 shared_mb=2400 shared_budget_mb=3200
+2026-12-01T09:41:37.150Z  INFO redhex_gpu::copystat: memory: 6800 MB private (5100 MB of it in memory; the PC has 4100 MB free and 22000 MB left to commit); host copies of title memory: 400 alive 1600 MB
+2026-12-01T09:42:07.400Z  INFO redhex_gpu::host: gpu memory heartbeat vram_mb=11380 vram_budget_mb=15800 shared_mb=2600 shared_budget_mb=3200
+2026-12-01T09:42:22.400Z  INFO redhex_gpu::copystat: memory: 7100 MB private (5400 MB of it in memory; the PC has 2000 MB free and 16800 MB left to commit); host copies of title memory: 410 alive 1650 MB
+2026-12-01T09:42:52.400Z  INFO redhex_gpu::host: gpu memory heartbeat vram_mb=10900 vram_budget_mb=15800 shared_mb=2500 shared_budget_mb=3200

@@ -1,0 +1,19 @@
+[package]
+name = "redhex-rhi"
+description = "The title's renderer backend: replacements for its functions (RVAs, byte checks), installed over the layer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+redhex-gpu.workspace = true
+tracing.workspace = true
+
+[features]
+# Debugging switches (kept for the app's `diagnostics` build; nothing in this crate reads it yet).
+diagnostics = ["redhex-gpu/diagnostics"]
+
+[lints]
+workspace = true

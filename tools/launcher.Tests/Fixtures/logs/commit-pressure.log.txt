@@ -1,0 +1,6 @@
+2026-12-01T10:20:01.010Z  INFO redhex_gpu::host: 24.1 fps, 41.5 ms/frame (22.0 preparing: copies 9.1 ms 61.0 MB, textures 5.2 ms 21.0 MB; 11.0 on the GPU; 2.3 copying back 4.0 MB), 4100 draws/frame, dropped 0 without a host pipeline (0 being made) and 0 indirect; heap buffers 13.4 passes 3.9 ms
+2026-12-01T10:20:05.100Z  WARN redhex_gpu::host: no block of texture memory
+2026-12-01T10:20:05.140Z  INFO redhex_gpu::residency: host memory pressure: reclaiming idle upload storage physical_free_mib=1200 available_commit_mib=900
+2026-12-01T10:20:06.900Z  INFO redhex_gpu::host: commit reclaim gave nothing back: low commit alone is no emergency for 10 s
+2026-12-01T10:20:09.500Z  WARN redhex_hle::modules::xmem: physical pages not committed for a write
+2026-12-01T10:20:10.200Z ERROR redhex_gpu::host: 0x8007000E (E_OUTOFMEMORY) creating a committed resource

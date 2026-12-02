@@ -1,0 +1,377 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>RedHex Launcher</AssemblyName>
+    <RootNamespace>RedHexLauncher</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>RedHex Launcher</Product>
+    <Company>RedHex</Company>
+    <Description>Portable WPF launcher, hardware validator, customizer, and sanitized bug-report tool for RedHex.</Description>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <RedHexSvgMark>..\..\docs\brand\mark.svg</RedHexSvgMark>
+    <GeneratedAppIcon>obj\RedHex.ico</GeneratedAppIcon>
+    <ApplicationIcon>$(GeneratedAppIcon)</ApplicationIcon>
+  </PropertyGroup>
+
+  <UsingTask TaskName="GenerateRedHexIcon"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SvgPath ParameterType="System.String" Required="true" />
+      <OutputIcoPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var svgText = System.IO.File.ReadAllText(SvgPath);
+        double vbW = 320.0, vbH = 320.0;
+        var vbMatch = System.Text.RegularExpressions.Regex.Match(svgText, @"viewBox\s*=\s*""([^""]+)""");
+        if (vbMatch.Success)
+        {
+            var parts = vbMatch.Groups[1].Value.Split(new[] { ' ', ',' }, System.StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 4)
+            {
+                double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out vbW);
+                double.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out vbH);
+            }
+        }
+
+        double Clamp(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
+        byte ClampByte(double v) => (byte)(v <= 0.0 ? 0 : (v >= 255.0 ? 255 : System.Math.Round(v)));
+
+        double ParseD(string s, double def = 0.0) =>
+            double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : def;
+
+        string Attr(string tag, string name)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(tag, @"(?:^|\s)" + name + @"\s*=\s*""([^""]*)""");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        (byte R, byte G, byte B, byte A) ParseHex(string hex)
+        {
+            var h = hex.Trim().TrimStart('#');
+            if (h.Length == 6)
+            {
+                return (
+                    System.Convert.ToByte(h.Substring(0, 2), 16),
+                    System.Convert.ToByte(h.Substring(2, 2), 16),
+                    System.Convert.ToByte(h.Substring(4, 2), 16),
+                    255
+                );
+            }
+            return (0, 0, 0, 0);
+        }
+
+        var gradients = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<(double Offset, byte R, byte G, byte B)>>(System.StringComparer.Ordinal);
+        foreach (System.Text.RegularExpressions.Match gm in System.Text.RegularExpressions.Regex.Matches(
+            svgText, @"<linearGradient\b([^>]*)>([\s\S]*?)</linearGradient>"))
+        {
+            var id = Attr(gm.Groups[1].Value, "id");
+            var stops = new System.Collections.Generic.List<(double, byte, byte, byte)>();
+            foreach (System.Text.RegularExpressions.Match sm in System.Text.RegularExpressions.Regex.Matches(
+                gm.Groups[2].Value, @"<stop\b([^>]*)/?>"))
+            {
+                var offRaw = Attr(sm.Groups[1].Value, "offset");
+                double off = ParseD(offRaw.TrimEnd('%')) / (offRaw.Contains("%") ? 100.0 : 1.0);
+                var col = ParseHex(Attr(sm.Groups[1].Value, "stop-color"));
+                stops.Add((off, col.R, col.G, col.B));
+            }
+            if (!string.IsNullOrEmpty(id) && stops.Count > 0)
+                gradients[id] = stops;
+        }
+
+        var rects = new System.Collections.Generic.List<(double X, double Y, double W, double H, double Rx, string Fill, string Stroke, double StrokeW)>();
+        var txRegex = new System.Text.RegularExpressions.Regex(@"translate\(\s*([+-]?[\d.]+)(?:[\s,]+([+-]?[\d.]+))?\s*\)");
+        var stack = new System.Collections.Generic.Stack<(double Ox, double Oy, string Fill)>();
+        stack.Push((0.0, 0.0, ""));
+
+        foreach (System.Text.RegularExpressions.Match tm in System.Text.RegularExpressions.Regex.Matches(
+            svgText, @"<(/?)(g|rect)\b([^>]*?)(/?)>"))
+        {
+            bool isClose = tm.Groups[1].Value == "/";
+            var tagName = tm.Groups[2].Value;
+            var attrs = tm.Groups[3].Value;
+            bool selfClosing = tm.Groups[4].Value == "/";
+
+            if (tagName == "g")
+            {
+                if (isClose)
+                {
+                    if (stack.Count > 1) stack.Pop();
+                }
+                else
+                {
+                    var cur = stack.Peek();
+                    double dx = cur.Ox, dy = cur.Oy;
+                    var tr = Attr(attrs, "transform");
+                    if (!string.IsNullOrWhiteSpace(tr))
+                    {
+                        var m = txRegex.Match(tr);
+                        if (m.Success)
+                        {
+                            dx += ParseD(m.Groups[1].Value);
+                            if (m.Groups[2].Success) dy += ParseD(m.Groups[2].Value);
+                        }
+                    }
+                    var f = Attr(attrs, "fill");
+                    var eff = string.IsNullOrWhiteSpace(f) ? cur.Fill : f;
+                    if (!selfClosing) stack.Push((dx, dy, eff));
+                }
+            }
+            else if (tagName == "rect" && !isClose)
+            {
+                var cur = stack.Peek();
+                var f = Attr(attrs, "fill");
+                var eff = string.IsNullOrWhiteSpace(f) ? cur.Fill : f;
+                rects.Add((
+                    cur.Ox + ParseD(Attr(attrs, "x")),
+                    cur.Oy + ParseD(Attr(attrs, "y")),
+                    ParseD(Attr(attrs, "width")),
+                    ParseD(Attr(attrs, "height")),
+                    ParseD(Attr(attrs, "rx")),
+                    eff,
+                    Attr(attrs, "stroke"),
+                    ParseD(Attr(attrs, "stroke-width"))
+                ));
+            }
+        }
+
+        double RoundedRectSdf(double px, double py, double x, double y, double w, double h, double r)
+        {
+            double cx = x + w * 0.5;
+            double cy = y + h * 0.5;
+            double hx = System.Math.Max(0.0, w * 0.5 - r);
+            double hy = System.Math.Max(0.0, h * 0.5 - r);
+            double qx = System.Math.Abs(px - cx) - hx;
+            double qy = System.Math.Abs(py - cy) - hy;
+            double outDist = System.Math.Sqrt(System.Math.Max(qx, 0.0) * System.Math.Max(qx, 0.0) + System.Math.Max(qy, 0.0) * System.Math.Max(qy, 0.0));
+            double inDist = System.Math.Min(System.Math.Max(qx, qy), 0.0);
+            return outDist + inDist - r;
+        }
+
+        (byte R, byte G, byte B, byte A) SampleFill(string fillSpec, double t)
+        {
+            if (string.IsNullOrWhiteSpace(fillSpec) || fillSpec == "none") return (0, 0, 0, 0);
+            if (fillSpec.StartsWith("url(#") && fillSpec.EndsWith(")"))
+            {
+                var id = fillSpec.Substring(5, fillSpec.Length - 6);
+                if (gradients.TryGetValue(id, out var stops) && stops.Count > 0)
+                {
+                    double clamped = Clamp(t, 0.0, 1.0);
+                    if (clamped <= stops[0].Offset) return (stops[0].R, stops[0].G, stops[0].B, 255);
+                    for (int i = 1; i < stops.Count; i++)
+                    {
+                        if (clamped <= stops[i].Offset)
+                        {
+                            double span = System.Math.Max(1e-6, stops[i].Offset - stops[i - 1].Offset);
+                            double f = (clamped - stops[i - 1].Offset) / span;
+                            byte r = (byte)System.Math.Round(stops[i - 1].R + (stops[i].R - stops[i - 1].R) * f);
+                            byte g = (byte)System.Math.Round(stops[i - 1].G + (stops[i].G - stops[i - 1].G) * f);
+                            byte b = (byte)System.Math.Round(stops[i - 1].B + (stops[i].B - stops[i - 1].B) * f);
+                            return (r, g, b, 255);
+                        }
+                    }
+                    var last = stops[stops.Count - 1];
+                    return (last.R, last.G, last.B, 255);
+                }
+            }
+            return ParseHex(fillSpec);
+        }
+
+        uint Crc32(byte[] data, int offset, int length)
+        {
+            uint crc = 0xFFFFFFFFu;
+            for (int i = 0; i < length; i++)
+            {
+                crc ^= data[offset + i];
+                for (int b = 0; b < 8; b++)
+                    crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+            return crc ^ 0xFFFFFFFFu;
+        }
+
+        uint Adler32(byte[] data)
+        {
+            uint s1 = 1, s2 = 0;
+            foreach (byte b in data)
+            {
+                s1 = (s1 + b) % 65521u;
+                s2 = (s2 + s1) % 65521u;
+            }
+            return (s2 << 16) | s1;
+        }
+
+        void WriteBe32(System.IO.Stream s, uint v)
+        {
+            s.WriteByte((byte)((v >> 24) & 0xFF));
+            s.WriteByte((byte)((v >> 16) & 0xFF));
+            s.WriteByte((byte)((v >> 8) & 0xFF));
+            s.WriteByte((byte)(v & 0xFF));
+        }
+
+        void WriteChunk(System.IO.Stream s, string type, byte[] payload)
+        {
+            WriteBe32(s, (uint)payload.Length);
+            var typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
+            var buf = new byte[4 + payload.Length];
+            System.Buffer.BlockCopy(typeBytes, 0, buf, 0, 4);
+            System.Buffer.BlockCopy(payload, 0, buf, 4, payload.Length);
+            s.Write(buf, 0, buf.Length);
+            WriteBe32(s, Crc32(buf, 0, buf.Length));
+        }
+
+        byte[] ZlibStore(byte[] raw)
+        {
+            using var ms = new System.IO.MemoryStream();
+            ms.WriteByte(0x78);
+            ms.WriteByte(0x01);
+            int pos = 0;
+            while (pos < raw.Length)
+            {
+                int chunkLen = System.Math.Min(65535, raw.Length - pos);
+                bool last = (pos + chunkLen) >= raw.Length;
+                ms.WriteByte((byte)(last ? 0x01 : 0x00));
+                ushort len16 = (ushort)chunkLen;
+                ushort nlen16 = (ushort)~len16;
+                ms.WriteByte((byte)(len16 & 0xFF));
+                ms.WriteByte((byte)((len16 >> 8) & 0xFF));
+                ms.WriteByte((byte)(nlen16 & 0xFF));
+                ms.WriteByte((byte)((nlen16 >> 8) & 0xFF));
+                ms.Write(raw, pos, chunkLen);
+                pos += chunkLen;
+            }
+            WriteBe32(ms, Adler32(raw));
+            return ms.ToArray();
+        }
+
+        byte[] RenderPng(int size)
+        {
+            int rawStride = 1 + size * 4;
+            var raw = new byte[rawStride * size];
+            double scaleX = vbW / size;
+            double scaleY = vbH / size;
+            const int ss = 4;
+
+            for (int y = 0; y < size; y++)
+            {
+                raw[y * rawStride] = 0;
+                for (int x = 0; x < size; x++)
+                {
+                    double accR = 0, accG = 0, accB = 0, accA = 0;
+                    for (int sy = 0; sy < ss; sy++)
+                    {
+                        double py = (y + (sy + 0.5) / ss) * scaleY;
+                        for (int sx = 0; sx < ss; sx++)
+                        {
+                            double px = (x + (sx + 0.5) / ss) * scaleX;
+                            double pr = 0, pg = 0, pb = 0, pa = 0;
+                            foreach (var rc in rects)
+                            {
+                                double d = RoundedRectSdf(px, py, rc.X, rc.Y, rc.W, rc.H, rc.Rx);
+                                if (d <= 0.0)
+                                {
+                                    var col = SampleFill(rc.Fill, rc.H > 0 ? (py - rc.Y) / rc.H : 0.0);
+                                    if (col.A > 0)
+                                    {
+                                        double a = col.A / 255.0;
+                                        pr = col.R * a + pr * (1.0 - a);
+                                        pg = col.G * a + pg * (1.0 - a);
+                                        pb = col.B * a + pb * (1.0 - a);
+                                        pa = a + pa * (1.0 - a);
+                                    }
+                                }
+                                if (rc.StrokeW > 0.0 && !string.IsNullOrWhiteSpace(rc.Stroke))
+                                {
+                                    double half = rc.StrokeW * 0.5;
+                                    if (System.Math.Abs(d) <= half)
+                                    {
+                                        var sc = ParseHex(rc.Stroke);
+                                        if (sc.A > 0)
+                                        {
+                                            double a = sc.A / 255.0;
+                                            pr = sc.R * a + pr * (1.0 - a);
+                                            pg = sc.G * a + pg * (1.0 - a);
+                                            pb = sc.B * a + pb * (1.0 - a);
+                                            pa = a + pa * (1.0 - a);
+                                        }
+                                    }
+                                }
+                            }
+                            accR += pr; accG += pg; accB += pb; accA += pa;
+                        }
+                    }
+
+                    int samples = ss * ss;
+                    double outA = accA / samples;
+                    int idx = y * rawStride + 1 + x * 4;
+                    if (outA > 1e-4)
+                    {
+                        raw[idx + 0] = ClampByte((accR / samples) / outA);
+                        raw[idx + 1] = ClampByte((accG / samples) / outA);
+                        raw[idx + 2] = ClampByte((accB / samples) / outA);
+                        raw[idx + 3] = ClampByte(outA * 255.0);
+                    }
+                }
+            }
+
+            var compressed = ZlibStore(raw);
+            using var png = new System.IO.MemoryStream();
+            png.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
+            var ihdr = new byte[13];
+            ihdr[0] = (byte)((size >> 24) & 0xFF); ihdr[1] = (byte)((size >> 16) & 0xFF); ihdr[2] = (byte)((size >> 8) & 0xFF); ihdr[3] = (byte)(size & 0xFF);
+            ihdr[4] = (byte)((size >> 24) & 0xFF); ihdr[5] = (byte)((size >> 16) & 0xFF); ihdr[6] = (byte)((size >> 8) & 0xFF); ihdr[7] = (byte)(size & 0xFF);
+            ihdr[8] = 8;
+            ihdr[9] = 6;
+            WriteChunk(png, "IHDR", ihdr);
+            WriteChunk(png, "IDAT", compressed);
+            WriteChunk(png, "IEND", System.Array.Empty<byte>());
+            return png.ToArray();
+        }
+
+        var sizes = new[] { 16, 24, 32, 48, 64, 128, 256 };
+        var frames = new System.Collections.Generic.List<(int Size, byte[] Png)>(sizes.Length);
+        foreach (var sz in sizes) frames.Add((sz, RenderPng(sz)));
+
+        var outDir = System.IO.Path.GetDirectoryName(OutputIcoPath);
+        if (!string.IsNullOrEmpty(outDir)) System.IO.Directory.CreateDirectory(outDir);
+
+        using var ico = new System.IO.FileStream(OutputIcoPath, System.IO.FileMode.Create, System.IO.FileAccess.Write);
+        using var bw = new System.IO.BinaryWriter(ico);
+        bw.Write((ushort)0);
+        bw.Write((ushort)1);
+        bw.Write((ushort)frames.Count);
+
+        int offset = 6 + frames.Count * 16;
+        foreach (var frame in frames)
+        {
+            bw.Write((byte)(frame.Size >= 256 ? 0 : frame.Size));
+            bw.Write((byte)(frame.Size >= 256 ? 0 : frame.Size));
+            bw.Write((byte)0);
+            bw.Write((byte)0);
+            bw.Write((ushort)1);
+            bw.Write((ushort)32);
+            bw.Write((uint)frame.Png.Length);
+            bw.Write((uint)offset);
+            offset += frame.Png.Length;
+        }
+        foreach (var frame in frames)
+            bw.Write(frame.Png);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="GenerateRedHexIconTarget"
+          BeforeTargets="BeforeBuild;BeforeResGen;CoreCompile"
+          Inputs="$(RedHexSvgMark)"
+          Outputs="$(GeneratedAppIcon)">
+    <GenerateRedHexIcon SvgPath="$(RedHexSvgMark)" OutputIcoPath="$(GeneratedAppIcon)" />
+  </Target>
+</Project>

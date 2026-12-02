@@ -1,0 +1,7 @@
+2026-12-01T10:40:00.010Z  INFO redhex_gpu::host: 29.0 fps, 34.5 ms/frame (17.0 preparing: copies 6.0 ms 40.0 MB, textures 3.0 ms 10.0 MB; 9.0 on the GPU; 2.0 copying back 3.0 MB), 4090 draws/frame, dropped 12 without a host pipeline (3 being made) and 0 indirect; heap buffers 12.0 passes 3.0 ms
+2026-12-01T10:40:00.020Z  WARN redhex_gpu::host: no host pipeline: sampling a texture the title has not described yet (logged once)
+2026-12-01T10:40:01.100Z  WARN redhex_gpu::host: host pipeline refused
+2026-12-01T10:40:02.000Z  WARN redhex_gpu::library: host pipeline library not saved
+2026-12-01T10:40:02.200Z  WARN redhex_gpu::host: FidelityFX frame generation: only an RGBA8 swap chain; presenting without it
+2026-12-01T10:40:03.000Z  WARN redhex_gpu::host: swap chain refused DXGI_PRESENT_ALLOW_TEARING; falling back to Present(0, 0)
+2026-12-01T10:40:04.000Z ERROR redhex_gpu::pipeline: REDHEX_SKIP_PIPELINES expects 16-digit shader hashes
