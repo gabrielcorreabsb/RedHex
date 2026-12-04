@@ -115,36 +115,8 @@ fn build() -> [u8; BUILD_LEN] {
         bytes.extend_from_slice(&limit.to_le_bytes());
         // Which group barriers wait is part of the translation too.
         bytes.push(redhex_shader::emit::group_sync());
-        // So are the switches that pick the form of a wave64 program:
-        // without them here a run with `REDHEX_WAVE_WIDE=0` was
-        // served the translations an earlier run of the same
-        // executable had cached with the switch unset.
-        for name in [
-            "REDHEX_WAVE_WIDE",
-            "REDHEX_SCALAR_SPLITS",
-            "REDHEX_WAVE_DEEP_SKIPS",
-            "REDHEX_WAVE_OWN_BITS",
-            "REDHEX_WAVE_LOCAL",
-            "REDHEX_LDS_FLAGS",
-            "REDHEX_F16_NEAREST",
-            "REDHEX_HELPER_OWN",
-            "REDHEX_FIRSTLANE_OWN",
-            "REDHEX_FIRST_HALF",
-            "REDHEX_STRICT_JOINS",
-            "REDHEX_MESH_OUTPUT_STRICT",
-            "REDHEX_BVH_FENCES",
-            "REDHEX_BVH_BOUNDS",
-            "REDHEX_SHADOW_RAYS_LIT",
-            "REDHEX_BVH_BUILDER",
-            "REDHEX_VMEM_ALIGN4",
-        ] {
-            bytes.extend_from_slice(name.as_bytes());
-            bytes.push(b'=');
-            if let Some(value) = std::env::var_os(name) {
-                bytes.extend_from_slice(value.as_encoded_bytes());
-            }
-            bytes.push(0);
-        }
+        // So are the switches that pick the form of a program.
+        key_switches(&mut bytes, |name| std::env::var_os(name));
         // And which clean-up passes ran over the translated code.
         bytes.extend_from_slice(&redhex_shader::emit::shader_opt().to_le_bytes());
         // Renderer port 5 (`REDHEX_PORT_CBV=1`): constant buffers read as raw
@@ -155,10 +127,70 @@ fn build() -> [u8; BUILD_LEN] {
         }
         bytes
     });
+    key(
+        fixed,
+        redhex_shader::emit::host_settings(),
+        redhex_shader::emit::host_shader_model(),
+        redhex_shader::emit::texture_feedback(),
+    )
+}
+
+/// The switches that pick the form of a translated program, part of the
+/// key: without them here a run with `REDHEX_WAVE_WIDE=0` was served the
+/// translations an earlier run of the same executable had cached with the
+/// switch unset.
+const KEY_SWITCHES: [&str; 19] = [
+    "REDHEX_WAVE_WIDE",
+    "REDHEX_SCALAR_SPLITS",
+    "REDHEX_WAVE_DEEP_SKIPS",
+    "REDHEX_WAVE_OWN_BITS",
+    "REDHEX_WAVE_LOCAL",
+    "REDHEX_LDS_FLAGS",
+    "REDHEX_F16_NEAREST",
+    "REDHEX_HELPER_OWN",
+    "REDHEX_FIRSTLANE_OWN",
+    "REDHEX_FIRST_HALF",
+    "REDHEX_STRICT_JOINS",
+    "REDHEX_MESH_OUTPUT_STRICT",
+    "REDHEX_BVH_FENCES",
+    "REDHEX_BVH_BOUNDS",
+    "REDHEX_SHADOW_RAYS_LIT",
+    "REDHEX_BVH_BUILDER",
+    "REDHEX_VMEM_ALIGN4",
+    // SM 6.8 wave size ranges for compute and SM 6.7 helper-lane wave ops
+    // in pixel shaders change the DXIL too.
+    "REDHEX_WAVE_RANGE",
+    "REDHEX_HELPER_WAVES",
+];
+
+/// Appends `NAME=value\0` for each of [`KEY_SWITCHES`] as `get` reads them.
+pub(crate) fn key_switches(bytes: &mut Vec<u8>, get: impl Fn(&str) -> Option<std::ffi::OsString>) {
+    for name in KEY_SWITCHES {
+        bytes.extend_from_slice(name.as_bytes());
+        bytes.push(b'=');
+        if let Some(value) = get(name) {
+            bytes.extend_from_slice(value.as_encoded_bytes());
+        }
+        bytes.push(0);
+    }
+}
+
+/// The cache key's build prefix from the run's fixed part and what the host
+/// told the translator. Pure, for testing.
+pub(crate) fn key(fixed: &[u8], host_settings: impl IntoIterator<Item = u32>, host_shader_model: u32, feedback: bool) -> [u8; BUILD_LEN] {
     let mut hash = blake3::Hasher::new();
     hash.update(fixed);
-    for value in redhex_shader::emit::host_settings() {
+    for value in host_settings {
         hash.update(&value.to_le_bytes());
+    }
+    // The newest shader model the host runs (SM 6.6, 6.7, 6.8) decides
+    // which newer forms translated shaders take.
+    hash.update(&host_shader_model.to_le_bytes());
+    // Texture read feedback (`REDHEX_TEXTURE_FEEDBACK=1`): every shader that
+    // picks a texture stores into a buffer. Only when on, so the translations
+    // cached without it keep their key.
+    if feedback {
+        hash.update(b"REDHEX_TEXTURE_FEEDBACK=1");
     }
     *hash.finalize().as_bytes()
 }
@@ -620,5 +652,39 @@ mod tests {
         // (Other tests count too; these at least.)
         let (s, r, c) = stale_counts();
         assert!(s >= stale + 2 && r > refreshed && c > changed, "{s} {r} {c}");
+    }
+
+    /// Toggling `REDHEX_WAVE_RANGE` or `REDHEX_HELPER_WAVES`, another host
+    /// shader model, or texture feedback gives another key: a run never gets
+    /// the translations another A/B run cached.
+    #[test]
+    fn the_key_follows_wave_switches_shader_model_and_feedback() {
+        let fixed_with = |set: Option<(&str, &str)>| {
+            let mut bytes = b"version 8".to_vec();
+            key_switches(&mut bytes, |name| {
+                set.filter(|(n, _)| *n == name).map(|(_, v)| std::ffi::OsString::from(v))
+            });
+            bytes
+        };
+        let settings = [64u32, 1_000_000, 0, 4];
+        let base = key(&fixed_with(None), settings, 0x68, false);
+        assert_eq!(base, key(&fixed_with(None), settings, 0x68, false));
+        for set in [
+            ("REDHEX_WAVE_RANGE", "0"),
+            ("REDHEX_WAVE_RANGE", "1"),
+            ("REDHEX_HELPER_WAVES", "1"),
+            ("REDHEX_HELPER_WAVES", "0"),
+        ] {
+            assert_ne!(base, key(&fixed_with(Some(set)), settings, 0x68, false), "{set:?}");
+        }
+        assert_ne!(
+            key(&fixed_with(Some(("REDHEX_WAVE_RANGE", "0"))), settings, 0x68, false),
+            key(&fixed_with(Some(("REDHEX_HELPER_WAVES", "0"))), settings, 0x68, false),
+        );
+        for sm in [0x66, 0x67] {
+            assert_ne!(base, key(&fixed_with(None), settings, sm, false), "SM {sm:#x}");
+        }
+        assert_ne!(key(&fixed_with(None), settings, 0x66, false), key(&fixed_with(None), settings, 0x67, false));
+        assert_ne!(base, key(&fixed_with(None), settings, 0x68, true));
     }
 }

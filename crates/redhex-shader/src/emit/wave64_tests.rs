@@ -1378,3 +1378,87 @@ fn both_host_waves_observe_the_lds_flag_after_the_join() {
     }
     eprintln!("all 14 flag dispatches passed on a 32-lane hardware adapter");
 }
+
+/// What the container of `shader` says of its shader model and wave sizes: the DXIL program
+/// header's version (`0x6m`), the `PSV0` runtime info's size, and its expected wave lane counts.
+fn model_and_waves(shader: &HostShader) -> (u32, u32, u32, u32) {
+    use crate::dxbc::{Container, FourCC};
+    let c = Container::parse(&shader.dxil).unwrap();
+    let dxil = c.part(FourCC::DXIL).unwrap().data;
+    let psv = c.part(FourCC::PSV0).unwrap().data;
+    let u = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    (u(dxil, 0) & 0xff, u(psv, 0), u(psv, 4 + 16), u(psv, 4 + 20))
+}
+
+/// A compute program that reads no other lane, lowered for a host of 64-lane waves running
+/// shader model `sm`.
+fn lane_free_on(sm: u32) -> HostShader {
+    // Each lane stores s0 + its index into its own dword.
+    let native = native(&[
+        0x3402_0082, // v_lshlrev_b32 v1, 2, v0
+        0x4A04_0000, // v_add_nc_u32 v2, s0, v0
+        0xe070_1000, 0x8002_0201, // buffer_store_dword v2, v1, s[8:11], 0 offen
+    ]);
+    let p = ir::build(&native.code, native.wave64, native.vgprs).unwrap();
+    let was = super::shader::HOST_SM_HERE.replace(Some(sm));
+    let shader = lowered_on(&native, &p, &HashSet::new(), 64);
+    super::shader::HOST_SM_HERE.set(was);
+    let shader = shader.unwrap();
+    if let Ok(mut v) = validator::Validator::load(validator::Validator::default_path().as_deref()) {
+        v.validate(&mut shader.dxil.clone()).expect("DXIL validation failed");
+    }
+    shader
+}
+
+/// On an SM 6.8 host of 64-lane waves, a compute program that reads no other lane declares
+/// the wave size range 32..64 preferring 32 (`WaveSize(32, 64, 32)`, SM 6.8, `PSV0` runtime info
+/// version 3); on an SM 6.6 host it stays SM 6.6 without a wave size, as before. Validated by
+/// `dxil.dll`, and run where the device takes SM 6.8: every lane stores its value whatever wave
+/// size the driver took.
+#[test]
+fn a_lane_free_compute_program_declares_a_wave_size_range_on_sm_6_8() {
+    let old = lane_free_on(0x66);
+    assert_eq!(model_and_waves(&old), (0x66, 48, 0, u32::MAX));
+    let new = lane_free_on(0x68);
+    assert_eq!(model_and_waves(&new), (0x68, 52, 32, 64));
+    let _one = super::valu_tests::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let Ok(host) = Host::new(false) else {
+        eprintln!("no SM 6.6 hardware device; not run");
+        return;
+    };
+    if host.shader_model().is_none_or(|sm| sm < 0x68) {
+        eprintln!("the device does not run SM 6.8; not run");
+        return;
+    }
+    let (root, pso) = host.compute_pipeline(&new).expect("an SM 6.8 wave size range pipeline");
+    let mut constants = vec![0; new.user_data_dwords().max(1) as usize];
+    for u in &new.user_data {
+        if u.root == RootType::Constants && u.dword == 0 {
+            constants[u.index as usize] = 1000;
+        }
+    }
+    let out = host
+        .dispatch(&root, &pso, &Dispatch {
+            roots: vec![(0, Root::Constants(constants))],
+            views: &[View::RawUav(64)],
+            samplers: &[],
+            groups: [1, 1, 1],
+        })
+        .unwrap();
+    for (i, &word) in out[0].iter().enumerate().take(64) {
+        assert_eq!(word, 1000 + i as u32, "lane {i}");
+    }
+    eprintln!("ran on the hardware device with a wave size range");
+}
+
+/// A program that reads other lanes keeps the exact wave size it needs on an SM 6.8 host: no
+/// range, still SM 6.6.
+#[test]
+fn a_cross_lane_program_keeps_its_exact_wave_size_on_sm_6_8() {
+    let native = program(0xBF88_0000);
+    let p = ir::build(&native.code, native.wave64, native.vgprs).unwrap();
+    let was = super::shader::HOST_SM_HERE.replace(Some(0x68));
+    let shader = on_64_lanes(&native, &p);
+    super::shader::HOST_SM_HERE.set(was);
+    assert_eq!(model_and_waves(&shader), (0x66, 48, 64, 64));
+}

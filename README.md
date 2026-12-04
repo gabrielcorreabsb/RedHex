@@ -139,16 +139,33 @@ Set overrides in the launcher's **Advanced switches** box (`KEY=value;KEY=value`
 | Switch | Values | Effect |
 |---|---|---|
 | `REDHEX_SKIP_INTRO` | `0` / `1` | Skip startup intro videos |
-| `REDHEX_PANEL` | `0` / `1` | Built-in stats overlay (toggle with `F3`) |
+| `REDHEX_PANEL` | `0` / `1` | Built-in stats overlay. `F3` steps through hidden, stats, and stats plus a debug page (VRAM budget and texture lines, black/blurry textures, pipelines, commit); `F4` writes a `MARK` line with those numbers to the log, overlay shown or not |
 | `REDHEX_PANEL_POS` | `top-right`, `top-left`, `bottom-right`, `bottom-left` | Overlay corner |
 | `REDHEX_VSYNC` | `0` / `1` | Sync present to display refresh |
 | `REDHEX_ALLOW_TEARING` | `0` / `1` | Allow tearing when VSync is off (VRR/FreeSync) |
 | `REDHEX_FIDELITYFX_FRAMEGEN` | `0` / `1` | AMD FidelityFX frame generation |
 | `REDHEX_FRAMEGEN_HUDLESS` | `0` / `1` | HUD-less color input for frame generation |
 | `REDHEX_FRAMEGEN_EMA` | `1` | Experimental EMA frame-time pacing for frame generation |
+| `REDHEX_ANTILAG2` | `0` / `1` (off by default) | Enable AMD Radeon Anti-Lag 2 (`amdxc64.dll`) at frame origin when frame generation is off |
 | `REDHEX_TEXTURE_MAX` | e.g. `512`, `1024`, `2048` | Cap max texture dimension |
+| `REDHEX_TEXTURE_KEEP_FREE_MB` | `0`–`8192` (default `512`) | Minimum DXGI VRAM budget headroom (MiB, `max(headroom, 2%)`) reserved before admitting textures (`0` disables) |
+| `REDHEX_TEXTURE_FEEDBACK` | `0` / `1` | Park texture slots not read by shaders (`1` enables feedback buffer) |
+| `REDHEX_TEXTURE_FEEDBACK_PERCENT` | `30`–`95` (default `60`) | VRAM budget threshold (%) where feedback slot parking begins |
+| `REDHEX_TEXTURE_FEEDBACK_IDLE_S` | `5`–`3600` (default `30`) | Seconds without shader reads before parking an idle texture slot |
+| `REDHEX_TEST_VRAM_BUDGET_MB` | positive MiB (e.g. `7600`, off by default) | QA cap on reported DXGI local VRAM budget to simulate lower-VRAM cards |
 | `REDHEX_PIPELINE_WORKERS` | e.g. `4` | Background pipeline compiler threads |
 | `REDHEX_SUBMIT_FRAMES` | `1`, `2` | In-flight submit frame depth |
+| `REDHEX_XMEM_OWN_SEARCH` | `0` / `1` (default on on Windows, off under Wine) | Walk `[lowest, highest]` free regions directly instead of invoking kernel address-space search |
+| `REDHEX_LOD_SCALE` | `(0, 2]` (e.g. `0.75`, off by default) | Override base world LOD scale on the verified retail build (`1.0` = stock) |
+| `REDHEX_NATIVE_1440P` | `0` / `1` | Patch verified retail build for native 2560x1440 output with 4K UI layout scaling |
+| `REDHEX_RENDER_1080P` | `0` / `1` | With native 1440p output, render scene at 1920x1080 scaled to 1440p |
+| `REDHEX_TIGHT_ALIGNMENT` | `0` / `1` (off by default) | D3D12 tight alignment for pooled textures and the host's committed textures and buffers (4 KiB instead of 64 KiB) where the card reports tier 1 |
+| `REDHEX_ENHANCED_BARRIERS` | `0` / `1` (off by default) | Enhanced barriers (`ID3D12GraphicsCommandList7::Barrier`) for buffer barriers, including the card copies' list; legacy barriers where unsupported |
+| `REDHEX_CONST_RING_UPLOAD` | `0` / `1` (off by default) | Per-draw constants cut from an 8 MiB `GPU_UPLOAD` ring in VRAM (ReBAR) instead of list scratch in system RAM |
+| `REDHEX_WAITABLE_SWAPCHAIN` | `1`, `2`, `3` (off when unset) | Swap chain with a frame-latency waitable object and that many frames of maximum latency (not the frame generation swap chain); waits shown on the F3 debug page's RHI row |
+| `REDHEX_WAVE_RANGE` | `0` / `1` (on by default) | On SM 6.8 hosts, compute shaders that need no particular wave size declare `WaveSize(32, 64, 32)`; `0` keeps SM 6.6 |
+| `REDHEX_HELPER_WAVES` | `0` / `1` (off by default) | On SM 6.7 hosts, pixel shaders with wave ops declare `WaveOpsIncludeHelperLanes` |
+| `REDHEX_ROOT_CONSTANTS_FIRST` | `0` / `1` (on by default) | Host root signatures put every stage's user data first and deny unused stages; `0` keeps the previous order |
 
 ### Developer CLI
 

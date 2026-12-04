@@ -86,18 +86,32 @@ fn adapter_desc(device: &ID3D12Device) -> windows::core::Result<DXGI_ADAPTER_DES
 }
 
 fn shader_model(device: &ID3D12Device) -> windows::core::Result<D3D_SHADER_MODEL> {
-    let mut sm = D3D12_FEATURE_DATA_SHADER_MODEL {
-        HighestShaderModel: D3D_SHADER_MODEL_6_6,
-    };
-    // SAFETY: a feature structure of the requested type and size.
-    unsafe {
-        device.CheckFeatureSupport(
-            D3D12_FEATURE_SHADER_MODEL,
-            (&raw mut sm).cast(),
-            size_of_val(&sm) as u32,
-        )?;
+    highest_shader_model(device, D3D_SHADER_MODEL_6_6)
+}
+
+/// The highest shader model the device runs, up to `upto`. A runtime that does not know the
+/// value asked for refuses it (`E_INVALIDARG`), so lower ones are asked in turn, down to 6.6.
+pub fn highest_shader_model(
+    device: &ID3D12Device,
+    upto: D3D_SHADER_MODEL,
+) -> windows::core::Result<D3D_SHADER_MODEL> {
+    let mut ask = upto;
+    loop {
+        let mut sm = D3D12_FEATURE_DATA_SHADER_MODEL { HighestShaderModel: ask };
+        // SAFETY: a feature structure of the requested type and size.
+        let got = unsafe {
+            device.CheckFeatureSupport(
+                D3D12_FEATURE_SHADER_MODEL,
+                (&raw mut sm).cast(),
+                size_of_val(&sm) as u32,
+            )
+        };
+        match got {
+            Ok(()) => return Ok(sm.HighestShaderModel),
+            Err(e) if ask.0 <= D3D_SHADER_MODEL_6_6.0 => return Err(e),
+            Err(_) => ask = D3D_SHADER_MODEL(ask.0 - 1),
+        }
     }
-    Ok(sm.HighestShaderModel)
 }
 
 /// Create the device used by the runtime and offline pipeline checks.
@@ -237,6 +251,12 @@ impl Host {
             && waves.WaveLaneCountMax == 64
             && adapter_desc(&self.device).is_ok_and(|desc| desc.VendorId == 0x1002);
         Some((waves.WaveLaneCountMax, rdna))
+    }
+
+    /// The highest shader model the device runs, as `0x6m`, up to SM 6.8: for
+    /// [`super::set_host_shader_model`].
+    pub fn shader_model(&self) -> Option<u32> {
+        highest_shader_model(&self.device, D3D_SHADER_MODEL_6_8).ok().map(|sm| sm.0 as u32)
     }
 
     /// Whether the adapter runs 32-lane waves. A pipeline that declares

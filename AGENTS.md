@@ -13,7 +13,7 @@ Engineering and coordination manual for AI coding agents and contributors workin
 | `codeberg` | `https://codeberg.org/snaked/redhex.git` | Primary backup & full-history remote (`dev` + `main`) |
 | `origin` | `https://github.com/gabrielcorreabsb/RedHex.git` | Standalone public GitHub repo (`main` mirror only; never a GitHub fork) |
 | `upstream` | `https://github.com/eikkapine/jaxe.git` | Push disabled (`DISABLED`); inspect/port via `scripts/sync-upstream.ps1` |
-| `darner` | `https://codeberg.org/TrustNo1-Coder/Darner.git` | Read-only reference remote (`--no-tags`, push `DISABLED`) |
+| `darner` | `https://github.com/tyr0nsur/Darner.git` (moved from Codeberg in 2026-12) | Read-only reference remote (`--no-tags`, push `DISABLED`) |
 | `foxhound` | `https://github.com/readmet3xt-lab/foxhound.git` | Read-only reference remote (`--no-tags`, push `DISABLED`) |
 | `sandbar` | Read-only local reference remote (when configured) | Read-only reference remote (`--no-tags`, push `DISABLED`) |
 

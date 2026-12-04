@@ -127,7 +127,8 @@ pub use rect::rect_list_gs;
 pub use shader::{
     MEMORY_FAULTS, MEMORY_PAGES, MEMORY_READ_ONLY, ROOT_CBV_SPACE, SAMPLER_SPACE, SLOT_FAULTS, SLOT_MEMORY, SLOT_STRIDES,
     SLOT_STRIDES_BYTES, SLOT_STRIDES_COUNT, VIEW_ADDRESSES, VIEW_SIZES, VIEW_SIZES_COUNT, USER_DATA_SPACE, VIEW_INTEGER, VIEW_SIGNED, VIEW_STRIDE_BITS, USER_DISPATCH_THREADS_X, USER_MEMORY_BASE, USER_ROOT_ADDRESS, USER_VIEW_ADDRESS, USER_VIEW_BIAS,
-    constants_raw, raw_views, set_raw_views, set_view_heap_limit, view_heap_limit,
+    constants_raw, feedback_slot, host_shader_model, raw_views, set_host_shader_model, set_raw_views,
+    set_texture_feedback, set_view_heap_limit, texture_feedback, view_heap_limit,
 };
 
 /// The loop limit without an override: 2^20.
@@ -310,6 +311,12 @@ pub fn translation_fingerprint() -> Vec<u8> {
     out.extend_from_slice(&lower::host_max_wave().to_le_bytes());
     out.extend_from_slice(&lower::host_rdna().to_le_bytes());
     out.extend_from_slice(&shader::view_heap_limit().to_le_bytes());
+    // Texture read feedback changes what every shader that picks a texture from the heap does.
+    if shader::texture_feedback() {
+        out.extend_from_slice(b"feedback1");
+    }
+    // The newest shader model the host runs decides which newer forms shaders take.
+    out.extend_from_slice(&shader::host_shader_model().to_le_bytes());
     out.extend_from_slice(&shader::raw_views().to_le_bytes());
     out.extend_from_slice(&loop_limit().to_le_bytes());
     out.push(group_sync());
@@ -3050,26 +3057,95 @@ mod barycentric_tests {
     /// knows) asks for helper lanes, which is valid DXIL (upstream #946's program).
     #[test]
     fn a_pixel_first_lane_loop_serves_helper_lanes() {
-        let shader = pixel(
-            &[
-                0xD765_0000, 0x0001_00C1, // v_mbcnt_lo_u32_b32 v0, -1, 0
-                0x7E02_0280, // v_mov_b32 v1, 0
-                0xBE97_037E, // s_mov_b32 s23, exec_lo
-                0x7E18_0500, // v_readfirstlane_b32 s12, v0
-                0x7D84_000C, // v_cmp_eq_u32 vcc, s12, v0
-                0xBE95_3C6A, // s_and_saveexec_b32 s21, vcc_lo
-                0xBF80_0000, // s_nop 0
-                0x7E02_02FF, 0x3F80_0000, // v_mov_b32 v1, 1.0
-                0x897E_157E, // s_xor_b32 exec_lo, exec_lo, s21
-                0xBF89_FFF8, // s_cbranch_execnz loop
-                0xBEFE_0317, // s_mov_b32 exec_lo, s23
-                0xF800_180F, 0x0101_0101, // exp mrt0 v1 v1 v1 v1 done vm
-                0xBF81_0000, // s_endpgm
-            ],
-            0,
-        )
-        .unwrap();
+        let shader = pixel(&FIRST_LANE_LOOP, 0).unwrap();
         validate(&shader);
+    }
+
+    /// Every lane takes its turn in a loop over the wave's first lane and writes 1.0.
+    const FIRST_LANE_LOOP: [u32; 16] = [
+        0xD765_0000, 0x0001_00C1, // v_mbcnt_lo_u32_b32 v0, -1, 0
+        0x7E02_0280, // v_mov_b32 v1, 0
+        0xBE97_037E, // s_mov_b32 s23, exec_lo
+        0x7E18_0500, // v_readfirstlane_b32 s12, v0
+        0x7D84_000C, // v_cmp_eq_u32 vcc, s12, v0
+        0xBE95_3C6A, // s_and_saveexec_b32 s21, vcc_lo
+        0xBF80_0000, // s_nop 0
+        0x7E02_02FF, 0x3F80_0000, // v_mov_b32 v1, 1.0
+        0x897E_157E, // s_xor_b32 exec_lo, exec_lo, s21
+        0xBF89_FFF8, // s_cbranch_execnz loop
+        0xBEFE_0317, // s_mov_b32 exec_lo, s23
+        0xF800_180F, 0x0101_0101, // exp mrt0 v1 v1 v1 v1 done vm
+        0xBF81_0000, // s_endpgm
+    ];
+
+    /// The first-lane loop translated on a host of shader model `sm` with helper lanes in wave
+    /// operations asked for (`REDHEX_HELPER_WAVES`) or not.
+    fn first_lane_loop_on(sm: u32, helper_waves: bool) -> HostShader {
+        let was = (shader::HOST_SM_HERE.replace(Some(sm)), shader::HELPER_WAVES_HERE.replace(Some(helper_waves)));
+        let ps = pixel(&FIRST_LANE_LOOP, 0);
+        shader::HOST_SM_HERE.set(was.0);
+        shader::HELPER_WAVES_HERE.set(was.1);
+        let ps = ps.unwrap();
+        validate(&ps);
+        ps
+    }
+
+    /// The DXIL program header's shader model (`0x6m`).
+    fn model_of(shader: &HostShader) -> u32 {
+        let c = Container::parse(&shader.dxil).unwrap();
+        u32::from_le_bytes(c.part(FourCC::DXIL).unwrap().data[..4].try_into().unwrap()) & 0xff
+    }
+
+    /// `REDHEX_HELPER_WAVES=1` on an SM 6.7 host: the pixel shader declares
+    /// `WaveOpsIncludeHelperLanes` (SM 6.7, valid DXIL) and its first-lane loop does without the
+    /// per-lane helper test; on an SM 6.6 host, or with the switch off, it is the SM 6.6 shader
+    /// of before. Drawn on hardware and WARP over a triangle whose edge cuts quads: both forms
+    /// give every covered pixel 1.0, and the same image.
+    #[test]
+    #[cfg(windows)]
+    fn helper_lanes_in_wave_operations_draw_as_the_helper_test_does() {
+        use super::host::{Draw, Host};
+        let before = first_lane_loop_on(0x67, false);
+        assert_eq!(model_of(&before), 0x66);
+        assert_eq!(model_of(&first_lane_loop_on(0x66, true)), 0x66);
+        let helpers = first_lane_loop_on(0x67, true);
+        assert_eq!(model_of(&helpers), 0x67);
+        if let (Some(old), Some(new)) = (super::tests::dump_dxil(&before.dxil), super::tests::dump_dxil(&helpers.dxil)) {
+            assert!(old.contains("isHelperLane") && !old.contains("waveops-include-helper-lanes"), "{old}");
+            assert!(!new.contains("isHelperLane") && new.contains("waveops-include-helper-lanes"), "{new}");
+        }
+        let _one = super::valu_tests::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let vs = pass_through_vs();
+        // The upper-left half of an 8x8 target: its diagonal edge cuts quads in two.
+        let vertices = [
+            -1.0, 1.0, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0,
+            -1.0, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0,
+        ];
+        for (backend, warp) in [("hardware", false), ("WARP", true)] {
+            let Ok(host) = Host::new(warp) else { continue };
+            if host.shader_model().is_none_or(|sm| sm < 0x67) {
+                eprintln!("{backend} does not run SM 6.7; skipped");
+                continue;
+            }
+            let draw = |ps: &HostShader| {
+                let (root, pso) = host.pipeline(&vs, ps).expect("pipeline");
+                host.draw(&root, &pso, &Draw {
+                    roots: Vec::new(),
+                    textures: &[],
+                    samplers: &[],
+                    vertices: &vertices,
+                    stride: 32,
+                    size: (8, 8),
+                    mesh_groups: 0,
+                })
+                .expect("draw")
+            };
+            let (want, got) = (draw(&before), draw(&helpers));
+            let covered = want.iter().filter(|t| t[0] == 1.0).count();
+            assert!((28..=36).contains(&covered), "{backend}: {covered} pixels covered");
+            assert_eq!(got, want, "{backend}");
+            eprintln!("helper lanes in wave operations draw as before on {backend}");
+        }
     }
 
     /// The translation's `SFI0` features and `ISG1` rows.
@@ -3182,17 +3258,13 @@ mod barycentric_tests {
         pixel(&words, PERSP_CENTER).unwrap()
     }
 
-    #[test]
+    /// A vertex shader that passes POSITION and TEXCOORD through, with TEXCOORD in the same
+    /// output row as a translated pixel shader's input signature (`pixel`): vertices of
+    /// 8 floats, the position first.
     #[cfg(windows)]
-    fn first_half_values_render_on_hardware_and_warp() {
+    fn pass_through_vs() -> HostShader {
         use super::bitcode::{Attr, Term};
-        use super::host::{Draw, Host};
         use super::shader::Shader;
-        let _one = super::valu_tests::ONE_AT_A_TIME
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        // Pass POSITION and TEXCOORD through, with TEXCOORD in the same
-        // output row as the translated pixel shader's input signature.
         let mut s = Shader::new(false);
         s.inputs = vec![element("POSITION", 0, 0), element("TEXCOORD", 0, 1)];
         for e in &mut s.inputs {
@@ -3231,6 +3303,17 @@ mod barycentric_tests {
             root_indexed_views: Vec::new(),
         };
         validate(&vs);
+        vs
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn first_half_values_render_on_hardware_and_warp() {
+        use super::host::{Draw, Host};
+        let _one = super::valu_tests::ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let vs = pass_through_vs();
         // One triangle covers an 8x8 target, with attribute values 2, 6, 10.
         let vertices = [
             -1.0, 1.0, 0.5, 1.0, 2.0, 0.0, 0.0, 0.0, -1.0, -3.0, 0.5, 1.0, 6.0, 0.0, 0.0, 0.0, 3.0,

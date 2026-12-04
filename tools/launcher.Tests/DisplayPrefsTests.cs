@@ -40,6 +40,14 @@ public class DisplayPrefsTests
     }
 
     [Fact]
+    public void Native1440pSetsNativeFlagAndStockSdrDisplayMode()
+    {
+        var env = Env(new LauncherPrefs("balanced", true, false, Resolution: "1440p_native"));
+        Assert.Equal("1", env["REDHEX_NATIVE_1440P"]);
+        Assert.Equal("3840x2160", env["REDHEX_DISPLAY_MODE"]);
+    }
+
+    [Fact]
     public void Fsr3PinsVersionAndFsr4FgSelectsMl()
     {
         var env = Env(new LauncherPrefs("balanced", true, false, Upscaler: "fsr3", FgMode: "fsr4"));

@@ -580,6 +580,65 @@ public static class ConfigStore
         File.WriteAllText(path, json, Utf8NoBom);
     }
 
+    public static string PresetsDir(string rootDir) => Path.Combine(rootDir, "presets");
+
+    public static string SanitizePresetName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "";
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(name.Trim().Where(c => !invalid.Contains(c)).ToArray()).Trim('.', ' ');
+        if (cleaned.Length > 48) cleaned = cleaned[..48].Trim();
+        return cleaned;
+    }
+
+    public static IReadOnlyList<string> ListUserPresets(string rootDir)
+    {
+        var dir = PresetsDir(rootDir);
+        if (!Directory.Exists(dir)) return Array.Empty<string>();
+        try
+        {
+            return Directory.EnumerateFiles(dir, "*.json")
+                .Select(p => Path.GetFileNameWithoutExtension(p) ?? "")
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    public static bool SaveUserPreset(string rootDir, string name, CustomOverrides custom)
+    {
+        var safe = SanitizePresetName(name);
+        if (string.IsNullOrEmpty(safe)) return false;
+        var dir = PresetsDir(rootDir);
+        Directory.CreateDirectory(dir);
+        EnvCatalog.SaveCustomJson(Path.Combine(dir, safe + ".json"), custom);
+        return true;
+    }
+
+    public static CustomOverrides? LoadUserPreset(string rootDir, string name)
+    {
+        var safe = SanitizePresetName(name);
+        if (string.IsNullOrEmpty(safe)) return null;
+        var path = Path.Combine(PresetsDir(rootDir), safe + ".json");
+        if (!File.Exists(path)) return null;
+        try { return EnvCatalog.LoadCustomJson(path); }
+        catch { return null; }
+    }
+
+    public static bool DeleteUserPreset(string rootDir, string name)
+    {
+        var safe = SanitizePresetName(name);
+        if (string.IsNullOrEmpty(safe)) return false;
+        var path = Path.Combine(PresetsDir(rootDir), safe + ".json");
+        if (!File.Exists(path)) return false;
+        try { File.Delete(path); return true; }
+        catch { return false; }
+    }
+
     public static WaveInfo ReadWaveInfo(string rootDir)
     {
         int? waveNum = null;

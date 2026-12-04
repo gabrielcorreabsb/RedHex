@@ -71,6 +71,30 @@
   <data name="Preflight_Label_RuntimeFiles" xml:space="preserve">
     <value>Arquivos do runtime e SHA-256</value>
   </data>
+  <data name="Preflight_Label_VramBudget" xml:space="preserve">
+    <value>Orçamento de VRAM (DXGI)</value>
+  </data>
+  <data name="Preflight_Detail_VramBudget" xml:space="preserve">
+    <value>{0:F1} GB livres de {1:F1} GB ({2:F1} GB ocupados por outros apps)</value>
+  </data>
+  <data name="Preflight_Hint_VramBudgetOk" xml:space="preserve">
+    <value>Quase toda a VRAM dedicada está disponível para o runtime.</value>
+  </data>
+  <data name="Preflight_Hint_VramBudgetTight" xml:space="preserve">
+    <value>Mais de 1,5 GB de VRAM já estão ocupados por outros aplicativos. Feche navegadores, overlays ou Wallpaper Engine antes de iniciar.</value>
+  </data>
+  <data name="Preflight_Label_Profile" xml:space="preserve">
+    <value>Perfil de execução</value>
+  </data>
+  <data name="Preflight_Detail_ProfileCustom" xml:space="preserve">
+    <value>{0} + personalizado</value>
+  </data>
+  <data name="Preflight_Hint_ProfileDefault" xml:space="preserve">
+    <value>Executando padrões limpos do perfil (personalização em Ajustes desligada).</value>
+  </data>
+  <data name="Preflight_Hint_ProfileCustom" xml:space="preserve">
+    <value>A personalização de Ajustes está ativa e sobrescreve parte deste perfil; desligue em Ajustes para voltar ao padrão puro.</value>
+  </data>
 
   <data name="Preflight_Hint_CpuOk" xml:space="preserve">
     <value>AVX2 presente. Nada a fazer.</value>
@@ -629,7 +653,7 @@ SAC     : {10}</value>
     <value>Wave 13 FPS Experimental (Opcional)</value>
   </data>
   <data name="Profile_wave13_fps_Blurb" xml:space="preserve">
-    <value>Equilibrado com HEAP_RECHECK=0, PIPELINE_WAIT_MS=16 e LANE_CORE=1. Execute Aquecer Shaders antes para preparar os pipelines.</value>
+    <value>Equilibrado com PIPELINE_WAIT_MS=16 e LANE_CORE=1. Execute Aquecer Shaders antes para preparar os pipelines.</value>
   </data>
 
   <data name="Settings_Cat_Display" xml:space="preserve">
@@ -781,10 +805,10 @@ SAC     : {10}</value>
     <value>Reverificação de Heap</value>
   </data>
   <data name="Switch_REDHEX_HEAP_RECHECK_Summary" xml:space="preserve">
-    <value>Reverifica entradas de descriptor heap buscando mudanças. Desligar (0) economiza CPU no perfil Wave 13 FPS.</value>
+    <value>Confere de novo a memória das texturas escolhidas por índice depois do upload e as envia de novo quando o jogo as mudou sem aviso. Desligar (0) economiza um pouco de CPU, mas essas texturas ficam desatualizadas (manchas, pop-in) até o fim da sessão.</value>
   </data>
   <data name="Switch_REDHEX_HEAP_RECHECK_Impact" xml:space="preserve">
-    <value>Parte do perfil experimental Wave 13 FPS.</value>
+    <value>Manter LIGADO. Desligar só para testar se a reconferência custa CPU.</value>
   </data>
   <data name="Switch_REDHEX_PIPELINE_WAIT_MS_Label" xml:space="preserve">
     <value>Orçamento de Espera de Pipeline por Quadro (ms)</value>
@@ -812,6 +836,15 @@ SAC     : {10}</value>
   </data>
   <data name="Switch_REDHEX_PORT_CBV_Impact" xml:space="preserve">
     <value>Pode aumentar o FPS em algumas cenas; desative se notar geometria ausente ou fechamentos.</value>
+  </data>
+  <data name="Switch_REDHEX_LOD_SCALE_Label" xml:space="preserve">
+    <value>Escala base de LOD</value>
+  </data>
+  <data name="Switch_REDHEX_LOD_SCALE_Summary" xml:space="preserve">
+    <value>Substitui a escala base de LOD do mundo (faixa válida: &gt;0 a 2.0; 1.0 = original, vazio = desligado). Valores menores reduzem detalhes distantes.</value>
+  </data>
+  <data name="Switch_REDHEX_LOD_SCALE_Impact" xml:space="preserve">
+    <value>Aplicado apenas no build de varejo verificado após validar o float inicial. Deixe vazio para manter o padrão do jogo.</value>
   </data>
 
   <data name="Settings_Subtitle" xml:space="preserve">
@@ -881,7 +914,7 @@ SAC     : {10}</value>
     <value>Switches experimentais de FPS</value>
   </data>
   <data name="Settings_Cust_HeapRecheck" xml:space="preserve">
-    <value>Reverificação de heap (desmarcar = 0 para Wave 13 FPS)</value>
+    <value>Reconferência de texturas (REDHEX_HEAP_RECHECK, manter ligado)</value>
   </data>
   <data name="Settings_Cust_LaneCore" xml:space="preserve">
     <value>Fixar núcleo da lane de apresentação (REDHEX_LANE_CORE=1)</value>
@@ -889,11 +922,20 @@ SAC     : {10}</value>
   <data name="Settings_Cust_PipeWait" xml:space="preserve">
     <value>Orçamento de espera de pipeline (ms)</value>
   </data>
+  <data name="Settings_AutoPlaceholder" xml:space="preserve">
+    <value>automático</value>
+  </data>
+  <data name="Settings_AutoValue" xml:space="preserve">
+    <value>auto ({0})</value>
+  </data>
   <data name="Settings_PipeWaitDefault" xml:space="preserve">
     <value>(padrão 500 ms)</value>
   </data>
   <data name="Settings_Cust_Cbv" xml:space="preserve">
     <value>Port CBV experimental (PORT_CBV=1 / PLACE=1 / SHADOW=2)</value>
+  </data>
+  <data name="Settings_Cust_LodScale" xml:space="preserve">
+    <value>Escala base de LOD (REDHEX_LOD_SCALE, vazio = desligado)</value>
   </data>
   <data name="Settings_DetailsHeader" xml:space="preserve">
     <value>DETALHES DO AJUSTE</value>
@@ -1106,6 +1148,9 @@ Recomendado para PCs com 16 GB de RAM. Continuar?</value>
   </data>
   <data name="Smoke_PresentMonLabel" xml:space="preserve">
     <value>PresentMon (elevado)</value>
+  </data>
+  <data name="Smoke_PresentMonHint" xml:space="preserve">
+    <value>PresentMon não encontrado. Coloque PresentMon.exe em tools\presentmon\ ou .refs\tools\presentmon\ (ou no PATH) para capturar GPU/CPU busy.</value>
   </data>
   <data name="Smoke_RouteNote" xml:space="preserve">
     <value>Você dirige a rota. Mantenha o mesmo save e o mesmo trajeto em todas as execuções; o primeiro minuto de cada execução é descartado pelo analisador.</value>
@@ -1435,6 +1480,18 @@ RedHex {0} novamente sobre esta pasta (ou em uma nova).</value>
   <data name="Smoke_Log_PresentMonFailed" xml:space="preserve">
     <value>PresentMon não iniciou ({0}); esta execução não terá captura do PresentMon.</value>
   </data>
+  <data name="Smoke_Log_PresentMonStartedPath" xml:space="preserve">
+    <value>PresentMon iniciado (CSV esperado: {0}).</value>
+  </data>
+  <data name="Smoke_Log_PresentMonMissingTool" xml:space="preserve">
+    <value>PresentMon estava habilitado, mas nenhum executável do PresentMon foi encontrado.</value>
+  </data>
+  <data name="Smoke_Log_PresentMonExited" xml:space="preserve">
+    <value>PresentMon encerrou com código {0} (CSV esperado: {1}).</value>
+  </data>
+  <data name="Smoke_Log_PresentMonNoCsv" xml:space="preserve">
+    <value>Aviso: o CSV esperado do PresentMon está ausente ou vazio ({0}; código de saída: {1}).</value>
+  </data>
   <data name="Smoke_Log_RuntimeKilled" xml:space="preserve">
     <value>O runtime não encerrou após a execução; foi fechado para manter a próxima execução limpa.</value>
   </data>
@@ -1582,6 +1639,9 @@ RedHex {0} novamente sobre esta pasta (ou em uma nova).</value>
   </data>
   <data name="Home_Res_1440p" xml:space="preserve">
     <value>2560 × 1440</value>
+  </data>
+  <data name="Home_Res_1440p_native" xml:space="preserve">
+    <value>2560 × 1440 (Nativo)</value>
   </data>
   <data name="Home_Res_4k" xml:space="preserve">
     <value>3840 × 2160</value>
@@ -1894,5 +1954,326 @@ Apenas o backup mais recente é mantido.</value>
   </data>
   <data name="Smoke_ExtraVarsLabel" xml:space="preserve">
     <value>Variáveis de teste (CHAVE=valor;...)</value>
+  </data>
+  <data name="Home_MoreVideoSettings" xml:space="preserve">
+    <value>Mais opções de vídeo →</value>
+  </data>
+  <data name="Home_SummaryOverrides" xml:space="preserve">
+    <value>⚠ {0} ajuste(s)</value>
+  </data>
+  <data name="Home_SummaryQaCap" xml:space="preserve">
+    <value>⚠ QA: limite VRAM {0} MB</value>
+  </data>
+  <data name="Settings_ActiveProfileLabel" xml:space="preserve">
+    <value>Perfil de desempenho ativo</value>
+  </data>
+  <data name="Settings_UserPresetLabel" xml:space="preserve">
+    <value>Preset do usuário (local)</value>
+  </data>
+  <data name="Settings_PresetNameHint" xml:space="preserve">
+    <value>Nome do preset (salvo em presets\)</value>
+  </data>
+  <data name="Settings_PresetSave" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="Settings_PresetDelete" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="Settings_PresetNone" xml:space="preserve">
+    <value>(Nenhum)</value>
+  </data>
+  <data name="Settings_PresetNeedName" xml:space="preserve">
+    <value>Digite um nome para o preset primeiro.</value>
+  </data>
+  <data name="Settings_CascadeSummary" xml:space="preserve">
+    <value>Cascata: {0} → {1} ({2:0.#} GB VRAM · {3:0.#} GB RAM · {4}T) → {5}</value>
+  </data>
+  <data name="Settings_Tab_General" xml:space="preserve">
+    <value>Geral e Vídeo</value>
+  </data>
+  <data name="Settings_Tab_CpuMem" xml:space="preserve">
+    <value>CPU e Memória</value>
+  </data>
+  <data name="Settings_Tab_Rdna4" xml:space="preserve">
+    <value>RDNA 4 &amp; Shaders</value>
+  </data>
+  <data name="Settings_Tab_Qa" xml:space="preserve">
+    <value>Laboratório / QA</value>
+  </data>
+  <data name="Settings_DisplayConsoleTitle" xml:space="preserve">
+    <value>Vídeo, Upscaler e Console</value>
+  </data>
+  <data name="Settings_SyncLatencyTitle" xml:space="preserve">
+    <value>Sincronização e Latência (overrides)</value>
+  </data>
+  <data name="Settings_ResetSingleTooltip" xml:space="preserve">
+    <value>Voltar este ajuste ao padrão do perfil</value>
+  </data>
+  <data name="Settings_ProfileValue" xml:space="preserve">
+    <value>Perfil ({0})</value>
+  </data>
+  <data name="Settings_Option_On" xml:space="preserve">
+    <value>Ligado (1)</value>
+  </data>
+  <data name="Settings_Option_Off" xml:space="preserve">
+    <value>Desligado (0)</value>
+  </data>
+  <data name="Settings_StateOnShort" xml:space="preserve">
+    <value>Ligado</value>
+  </data>
+  <data name="Settings_StateOffShort" xml:space="preserve">
+    <value>Desligado</value>
+  </data>
+  <data name="Settings_Cust_AntiLag2" xml:space="preserve">
+    <value>AMD Radeon Anti-Lag 2 (REDHEX_ANTILAG2)</value>
+  </data>
+  <data name="Settings_Cust_Waitable" xml:space="preserve">
+    <value>Waitable Swapchain (REDHEX_WAITABLE_SWAPCHAIN)</value>
+  </data>
+  <data name="Settings_Waitable_1" xml:space="preserve">
+    <value>1 frame</value>
+  </data>
+  <data name="Settings_Waitable_2" xml:space="preserve">
+    <value>2 frames</value>
+  </data>
+  <data name="Settings_Waitable_3" xml:space="preserve">
+    <value>3 frames</value>
+  </data>
+  <data name="Settings_Warn_AntiLagFg" xml:space="preserve">
+    <value>⚠ Inativo com Frame Generation ligado (o runtime ignora REDHEX_ANTILAG2 enquanto o FG estiver ativo).</value>
+  </data>
+  <data name="Settings_Warn_WaitableFg" xml:space="preserve">
+    <value>⚠ Não atua no swap chain do Frame Generation (ativo apenas com FG desligado).</value>
+  </data>
+  <data name="Settings_Cust_KeepFreeMb" xml:space="preserve">
+    <value>Margem livre de VRAM (REDHEX_TEXTURE_KEEP_FREE_MB)</value>
+  </data>
+  <data name="Settings_KeepFree_AutoFloor" xml:space="preserve">
+    <value>piso 512 MiB</value>
+  </data>
+  <data name="Settings_KeepFree_Disable" xml:space="preserve">
+    <value>0 (só 2%)</value>
+  </data>
+  <data name="Settings_KeepFree_256" xml:space="preserve">
+    <value>256 MiB</value>
+  </data>
+  <data name="Settings_KeepFree_512" xml:space="preserve">
+    <value>512 MiB</value>
+  </data>
+  <data name="Settings_KeepFree_1024" xml:space="preserve">
+    <value>1024 MiB</value>
+  </data>
+  <data name="Settings_KeepFree_2048" xml:space="preserve">
+    <value>2048 MiB</value>
+  </data>
+  <data name="Settings_Banner_NonRdna4" xml:space="preserve">
+    <value>GPU detectada não é RDNA 4. Recursos D3D12 / Shader Model 6.8 sem suporte fazem fallback automático.</value>
+  </data>
+  <data name="Settings_Cat_RDNA4" xml:space="preserve">
+    <value>RDNA 4 / RHI</value>
+  </data>
+  <data name="Settings_Cat_Shaders" xml:space="preserve">
+    <value>Shaders v8</value>
+  </data>
+  <data name="Settings_Cat_QA" xml:space="preserve">
+    <value>Simulação QA</value>
+  </data>
+  <data name="Settings_ShaderCacheKeyNote" xml:space="preserve">
+    <value>Alterar REDHEX_WAVE_RANGE ou REDHEX_HELPER_WAVES muda a chave do shader_cache — aqueça os shaders em cada modo antes do benchmark A/B.</value>
+  </data>
+  <data name="Settings_Cust_TightAlign" xml:space="preserve">
+    <value>Alinhamento compacto D3D12 (REDHEX_TIGHT_ALIGNMENT)</value>
+  </data>
+  <data name="Settings_Cust_EnhancedBarriers" xml:space="preserve">
+    <value>Enhanced Barriers D3D12 (REDHEX_ENHANCED_BARRIERS)</value>
+  </data>
+  <data name="Settings_Cust_ConstRing" xml:space="preserve">
+    <value>Anel de constantes em VRAM (REDHEX_CONST_RING_UPLOAD)</value>
+  </data>
+  <data name="Settings_Cust_RootFirst" xml:space="preserve">
+    <value>Root Constants primeiro (REDHEX_ROOT_CONSTANTS_FIRST)</value>
+  </data>
+  <data name="Settings_Cust_WaveRange" xml:space="preserve">
+    <value>Wave Size Range SM 6.8 (REDHEX_WAVE_RANGE)</value>
+  </data>
+  <data name="Settings_Cust_HelperWaves" xml:space="preserve">
+    <value>Helper Lanes em Pixel SM 6.7 (REDHEX_HELPER_WAVES)</value>
+  </data>
+  <data name="Settings_Cust_TestVram" xml:space="preserve">
+    <value>Orçamento DXGI de VRAM simulado (REDHEX_TEST_VRAM_BUDGET_MB)</value>
+  </data>
+  <data name="Settings_TestVram_7600" xml:space="preserve">
+    <value>7600 MiB (placa 8 GB)</value>
+  </data>
+  <data name="Settings_TestVram_11264" xml:space="preserve">
+    <value>11264 MiB (placa 12 GB)</value>
+  </data>
+  <data name="Settings_TestVram_15360" xml:space="preserve">
+    <value>15360 MiB (placa 16 GB)</value>
+  </data>
+  <data name="Settings_PreviewModeDiff" xml:space="preserve">
+    <value>Diff vs. perfil</value>
+  </data>
+  <data name="Settings_PreviewModeFull" xml:space="preserve">
+    <value>Ambiente completo</value>
+  </data>
+  <data name="Settings_PreviewCopy" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="Settings_PreviewNoDiff" xml:space="preserve">
+    <value># Sem overrides — ambiente idêntico a {0} + ajuste de hardware.</value>
+  </data>
+  <data name="Settings_DetailsUnpin" xml:space="preserve">
+    <value>Desafixar</value>
+  </data>
+  <data name="Settings_PinnedBadge" xml:space="preserve">
+    <value>Fixado</value>
+  </data>
+  <data name="Settings_DetailsProfileEffectiveValue" xml:space="preserve">
+    <value>Perfil ({0}): {1} | Efetivo agora: {2} | Permitidos: {3}</value>
+  </data>
+  <data name="Switch_REDHEX_ANTILAG2_Label" xml:space="preserve">
+    <value>AMD Radeon Anti-Lag 2</value>
+  </data>
+  <data name="Switch_REDHEX_ANTILAG2_Summary" xml:space="preserve">
+    <value>Integra marcadores de frame pacing do AMD Radeon Anti-Lag 2 para reduzir a latência de entrada até a tela em GPUs RDNA.</value>
+  </data>
+  <data name="Switch_REDHEX_ANTILAG2_Impact" xml:space="preserve">
+    <value>Ignorado automaticamente pelo runtime quando FidelityFX Frame Generation está ligado. Teste com Frame Generation desligado.</value>
+  </data>
+  <data name="Switch_REDHEX_WAITABLE_SWAPCHAIN_Label" xml:space="preserve">
+    <value>Latência Waitable Swapchain</value>
+  </data>
+  <data name="Switch_REDHEX_WAITABLE_SWAPCHAIN_Summary" xml:space="preserve">
+    <value>Cria um objeto waitable de latência de frame no swap chain do runtime e limita frames enfileirados (1, 2 ou 3).</value>
+  </data>
+  <data name="Switch_REDHEX_WAITABLE_SWAPCHAIN_Impact" xml:space="preserve">
+    <value>Valores menores reduzem a fila; esperas aparecem na linha RHI do debug F3. Não se aplica ao swap chain do Frame Generation.</value>
+  </data>
+  <data name="Switch_REDHEX_TEXTURE_KEEP_FREE_MB_Label" xml:space="preserve">
+    <value>Margem Livre de VRAM (MiB)</value>
+  </data>
+  <data name="Switch_REDHEX_TEXTURE_KEEP_FREE_MB_Summary" xml:space="preserve">
+    <value>Reserva uma margem absoluta de VRAM (orçamento menos max(margem, 2%)) antes de despejar texturas. 0 desativa a margem absoluta; vazio usa o piso de 512 MiB.</value>
+  </data>
+  <data name="Switch_REDHEX_TEXTURE_KEEP_FREE_MB_Impact" xml:space="preserve">
+    <value>Margens maiores evitam estouro do orçamento DXGI em placas de 8-12 GB ao custo de despejar mips mais cedo.</value>
+  </data>
+  <data name="Switch_REDHEX_TIGHT_ALIGNMENT_Label" xml:space="preserve">
+    <value>Alinhamento Compacto D3D12</value>
+  </data>
+  <data name="Switch_REDHEX_TIGHT_ALIGNMENT_Summary" xml:space="preserve">
+    <value>Usa alinhamento compacto D3D12 (4 KiB em vez de 64 KiB) em texturas de pool e buffers committed quando GPU/driver reportam suporte Tier 1.</value>
+  </data>
+  <data name="Switch_REDHEX_TIGHT_ALIGNMENT_Impact" xml:space="preserve">
+    <value>Reduz fragmentação de VRAM e desperdício de padding em RDNA 4 / Agility SDK 1.615+.</value>
+  </data>
+  <data name="Switch_REDHEX_ENHANCED_BARRIERS_Label" xml:space="preserve">
+    <value>Enhanced Barriers D3D12</value>
+  </data>
+  <data name="Switch_REDHEX_ENHANCED_BARRIERS_Summary" xml:space="preserve">
+    <value>Troca a sincronização de buffers e copy-list para ID3D12GraphicsCommandList7::Barrier quando suportado pela GPU e pela command list.</value>
+  </data>
+  <data name="Switch_REDHEX_ENHANCED_BARRIERS_Impact" xml:space="preserve">
+    <value>Moderniza o agrupamento de barreiras na RDNA 4; faz fallback para barreiras legadas se não houver suporte.</value>
+  </data>
+  <data name="Switch_REDHEX_CONST_RING_UPLOAD_Label" xml:space="preserve">
+    <value>Anel de Constantes em VRAM</value>
+  </data>
+  <data name="Switch_REDHEX_CONST_RING_UPLOAD_Summary" xml:space="preserve">
+    <value>Aloca constantes por draw em um anel GPU_UPLOAD de 8 MiB na VRAM (ReBAR) em vez de scratch na RAM do sistema.</value>
+  </data>
+  <data name="Switch_REDHEX_CONST_RING_UPLOAD_Impact" xml:space="preserve">
+    <value>Reduz sobrecarga de upload via PCIe em GPUs RDNA com ReBAR ativo.</value>
+  </data>
+  <data name="Switch_REDHEX_ROOT_CONSTANTS_FIRST_Label" xml:space="preserve">
+    <value>Root Constants Primeiro</value>
+  </data>
+  <data name="Switch_REDHEX_ROOT_CONSTANTS_FIRST_Summary" xml:space="preserve">
+    <value>Posiciona os user-data/root constants de cada estágio no início das root signatures do host e nega estágios não usados.</value>
+  </data>
+  <data name="Switch_REDHEX_ROOT_CONSTANTS_FIRST_Impact" xml:space="preserve">
+    <value>Ligado por padrão (1) para acelerar o binding em RDNA 4; use 0 para restaurar a ordem anterior.</value>
+  </data>
+  <data name="Switch_REDHEX_WAVE_RANGE_Label" xml:space="preserve">
+    <value>Wave Size Range SM 6.8</value>
+  </data>
+  <data name="Switch_REDHEX_WAVE_RANGE_Summary" xml:space="preserve">
+    <value>Permite que shaders compute sem WaveSize fixo declarem WaveSize(32, 64, 32) em hosts Shader Model 6.8; 0 mantém SM 6.6.</value>
+  </data>
+  <data name="Switch_REDHEX_WAVE_RANGE_Impact" xml:space="preserve">
+    <value>Ligado por padrão (1). Alterar este valor muda a chave do shader_cache — aqueça os shaders em cada estado antes de medir.</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_WAVES_Label" xml:space="preserve">
+    <value>Helper Lanes em Pixel SM 6.7</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_WAVES_Summary" xml:space="preserve">
+    <value>Ativa WaveOpsIncludeHelperLanes em pixel shaders com operações de wave em hosts Shader Model 6.7+.</value>
+  </data>
+  <data name="Switch_REDHEX_HELPER_WAVES_Impact" xml:space="preserve">
+    <value>Desligado por padrão (0). Alterar este valor muda a chave do shader_cache — aqueça os shaders em cada estado antes de medir.</value>
+  </data>
+  <data name="Switch_REDHEX_TEST_VRAM_BUDGET_MB_Label" xml:space="preserve">
+    <value>Orçamento DXGI de VRAM Simulado (MiB)</value>
+  </data>
+  <data name="Switch_REDHEX_TEST_VRAM_BUDGET_MB_Summary" xml:space="preserve">
+    <value>Limita o orçamento local de VRAM DXGI e a detecção de tier reportados ao runtime (ex.: 7600 para 8 GB, 11264 para 12 GB). Deixe vazio para usar o hardware real.</value>
+  </data>
+  <data name="Switch_REDHEX_TEST_VRAM_BUDGET_MB_Impact" xml:space="preserve">
+    <value>Apenas para testes de QA! Limita artificialmente a VRAM em GPUs maiores; mantenha vazio ao jogar normalmente.</value>
+  </data>
+  <data name="Smoke_ScenarioLabel" xml:space="preserve">
+    <value>Cenário rápido</value>
+  </data>
+  <data name="Smoke_UseCurrentBtn" xml:space="preserve">
+    <value>Usar meus ajustes em B</value>
+  </data>
+  <data name="Smoke_ShaderNotice" xml:space="preserve">
+    <value>⚠ A e B alteram REDHEX_WAVE_RANGE ou REDHEX_HELPER_WAVES (chaves de shader_cache diferentes). Aqueça os shaders de cada lado antes de medir.</value>
+  </data>
+  <data name="Smoke_Scenario_Manual" xml:space="preserve">
+    <value>Manual (escolher A e B abaixo)</value>
+  </data>
+  <data name="Smoke_Scenario_Rdna4Pack" xml:space="preserve">
+    <value>Balanceado vs. Pacote RDNA 4 (TightAlign + EnhancedBarriers + ConstRing)</value>
+  </data>
+  <data name="Smoke_Scenario_EnhancedBarriers" xml:space="preserve">
+    <value>Enhanced Barriers (OFF vs. ON)</value>
+  </data>
+  <data name="Smoke_Scenario_ConstRing" xml:space="preserve">
+    <value>Anel de Constantes em VRAM (OFF vs. ON)</value>
+  </data>
+  <data name="Smoke_Scenario_TightAlignment" xml:space="preserve">
+    <value>Alinhamento Compacto D3D12 (OFF vs. ON)</value>
+  </data>
+  <data name="Smoke_Scenario_WaitableSwapchain" xml:space="preserve">
+    <value>Waitable Swapchain (OFF vs. 2 frames)</value>
+  </data>
+  <data name="Smoke_Scenario_WaveRange" xml:space="preserve">
+    <value>Wave Size Range SM 6.8 (0 vs. 1)</value>
+  </data>
+  <data name="Smoke_Scenario_HelperWaves" xml:space="preserve">
+    <value>Helper Lanes em Pixel SM 6.7 (0 vs. 1)</value>
+  </data>
+  <data name="Smoke_Scenario_AntiLag2" xml:space="preserve">
+    <value>AMD Radeon Anti-Lag 2 (OFF vs. ON, FG OFF)</value>
+  </data>
+  <data name="Smoke_Scenario_CurrentSettings" xml:space="preserve">
+    <value>Perfil ativo vs. meus ajustes atuais</value>
+  </data>
+  <data name="Smoke_RecentRunsTitle" xml:space="preserve">
+    <value>Últimas Execuções (runs\)</value>
+  </data>
+  <data name="Smoke_RecentRunsRefresh" xml:space="preserve">
+    <value>Atualizar</value>
+  </data>
+  <data name="Smoke_RecentRunsEmpty" xml:space="preserve">
+    <value>Nenhuma execução encontrada em runs\ ainda.</value>
+  </data>
+  <data name="Smoke_OpenFolder" xml:space="preserve">
+    <value>Abrir pasta</value>
+  </data>
+  <data name="Smoke_OpenLog" xml:space="preserve">
+    <value>Abrir log</value>
   </data>
 </root>

@@ -7,6 +7,9 @@ use crate::{Console, Unimplemented};
 #[cfg(windows)]
 #[path = "fsr_4k.rs"]
 mod fsr_4k;
+#[cfg(windows)]
+#[path = "native_1440p.rs"]
+mod native_1440p;
 
 #[cfg(any(windows, test))]
 const SKIP_CPU_CHECK_ENV: &str = "REDHEX_SKIP_CPU_CHECK";
@@ -145,8 +148,10 @@ const TRANSLATOR_MARK: &str = "translator.txt";
 /// build's translator. A cache of the same translator is kept. A cache folder
 /// the caller named (`REDHEX_CACHE_DIR`) is cleared too: the launcher always
 /// names one. A/B runs that alternate builds over one cache set
-/// `REDHEX_KEEP_OLD_SHADERS=1`.
-fn clear_stale_shaders(cache: &Path) {
+/// `REDHEX_KEEP_OLD_SHADERS=1`. Whatever fills the cache first does the same
+/// (`redhex shaders`, `translate --warm`, `redhex warm`): else it filled a
+/// cache the next step or start deleted.
+pub(crate) fn clear_stale_shaders(cache: &Path) {
     if std::env::var_os("REDHEX_KEEP_OLD_SHADERS").is_some_and(|v| v == "1") {
         return;
     }
@@ -172,15 +177,51 @@ fn clear_stale_in(cache: &Path, id: &str) -> std::io::Result<Option<u64>> {
         return Ok(None);
     }
     // The shaders and the pipelines compiled from them (`pipelines`, beside
-    // them: `d3d12x::use_shader_cache`).
+    // them: `d3d12x::use_shader_cache`). What `pipelines` holds of the title's
+    // own ([`TITLE_PIPELINE_FILES`]) is kept.
     let mut freed = None;
-    for dir in ["shaders", "pipelines"].map(|d| cache.join(d)) {
-        if dir.is_dir() {
-            *freed.get_or_insert(0) += remove_tree(&dir)?;
-        }
+    let shaders = cache.join("shaders");
+    if shaders.is_dir() {
+        *freed.get_or_insert(0) += remove_tree(&shaders)?;
+    }
+    let pipelines = cache.join("pipelines");
+    if pipelines.is_dir() {
+        *freed.get_or_insert(0) += remove_tree_but(&pipelines, &TITLE_PIPELINE_FILES)?;
     }
     std::fs::create_dir_all(cache)?;
     std::fs::write(&mark, id)?;
+    Ok(freed)
+}
+
+/// Files of `pipelines` that a change of translator leaves as they are: what
+/// the title created (its shader containers, pipeline keys and states,
+/// `redhex_gpu::pipeline::known`) and which of those it drew with early.
+/// None depends on the translator; without them `redhex warm` knew no
+/// pipeline after an update until the title had been played again (QA F6).
+/// The host pipelines made from the old translations
+/// (`host-pipelines.bin`) and warm's lists, kept by fingerprint, go.
+const TITLE_PIPELINE_FILES: [&str; 3] = ["known-shaders.bin", "known-pipelines.bin", "early-pipelines.txt"];
+
+/// Deletes what `dir` holds but the files named `keep` at its top, and `dir`
+/// itself when nothing is kept; returns how many bytes went.
+fn remove_tree_but(dir: &Path, keep: &[&str]) -> std::io::Result<u64> {
+    let mut freed = 0;
+    let mut kept = false;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let at = entry.path();
+        if entry.file_type()?.is_dir() {
+            freed += remove_tree(&at)?;
+        } else if keep.iter().any(|k| entry.file_name() == *k) {
+            kept = true;
+        } else {
+            freed += entry.metadata().map(|m| m.len()).unwrap_or(0);
+            std::fs::remove_file(&at)?;
+        }
+    }
+    if !kept {
+        std::fs::remove_dir(dir)?;
+    }
     Ok(freed)
 }
 
@@ -241,7 +282,53 @@ pub fn run(
     let images = cfg.cache_subdir("images")?;
     clear_stale_shaders(&cfg.cache_dir);
     redhex_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?);
-    let image = if let Some(preset) = fsr {
+    let render_1080p = std::env::var("REDHEX_RENDER_1080P").as_deref() == Ok("1");
+    let native_1440p_asked =
+        !ultrawide_mod() && (render_1080p || std::env::var("REDHEX_NATIVE_1440P").as_deref() == Ok("1"));
+    let image = if native_1440p_asked {
+        let series_s = matches!(console, Console::SeriesS);
+        match native_1440p::prepare(&mut prepared, render_1080p, series_s, fsr) {
+            Ok((scene_w, scene_h)) => {
+                // SAFETY: no title code or DXGI has run yet.
+                unsafe {
+                    std::env::set_var("REDHEX_NATIVE_1440P", "1");
+                    std::env::set_var("REDHEX_DISPLAY_MODE", "3840x2160");
+                }
+                if fsr.is_some() || std::env::var_os("REDHEX_FSR_PC").is_some_and(|v| v == "1") {
+                    let dir = cfg.fidelityfx_dir.as_deref().context(
+                        "The PC FSR upscaler requires amd_fidelityfx_upscaler_dx12.dll. Set REDHEX_FIDELITYFX_DIR or [paths].fidelityfx_dir to its folder.",
+                    )?;
+                    redhex_hle::modules::fidelityfx::use_host_dir(dir)
+                        .map_err(anyhow::Error::msg)
+                        .with_context(|| format!("loading the PC FSR upscaler from {}", dir.display()))?;
+                }
+                let (w, h) = (native_1440p::width(), native_1440p::height());
+                let s = if series_s { "-s" } else { "" };
+                let cache_name = match fsr {
+                    Some(preset) => {
+                        println!("display        {w}x{h} SDR native output, scene {scene_w}x{scene_h} via FidelityFX ({})", preset.name());
+                        format!("images/native-{w}x{h}-fsr-{}-sdr{s}", preset.name())
+                    }
+                    None => {
+                        println!("display        {w}x{h} SDR native output, scene {scene_w}x{scene_h}");
+                        format!("images/native-{w}x{h}-{scene_w}x{scene_h}-sdr{s}")
+                    }
+                };
+                let cache = cfg.cache_subdir(&cache_name)?;
+                Some(redhex_loader::load(&prepared, &cache)?)
+            }
+            Err(err) => {
+                tracing::warn!(%err, "REDHEX_NATIVE_1440P refused: unsupported build or unexpected bytes; using unpatched image");
+                println!("display        native 1440p refused ({err}), using unpatched image");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let image = match image {
+        Some(loaded) => loaded,
+        None => if let Some(preset) = fsr {
         anyhow::ensure!(matches!(console, Console::SeriesX), "FSR 4K requires Series X mode");
         fsr_4k::prepare_fsr_4k(&mut prepared, preset)?;
         let dir = cfg.fidelityfx_dir.as_deref().context(
@@ -266,7 +353,7 @@ pub fn run(
                 .with_context(|| format!("loading the PC FSR upscaler from {}", dir.display()))?;
         }
         redhex_loader::load(&prepared, &images)?
-    };
+    }};
     // The program is mapped from the copy `load` wrote: the file's bytes
     // and their patched copy are not read again, and were held for the
     // whole run (two blocks of 114.7 MB each for the title, in
@@ -274,7 +361,7 @@ pub fn run(
     let image_name = prepared.file_name();
     drop(prepared);
     drop(original);
-    redhex_hle::runtime::set_main_image(image.base());
+    redhex_hle::runtime::set_main_image_retail(image.base(), hash.as_str() == fsr_4k::RETAIL_BUILD);
     redhex_hle::runtime::set_image_path(image.base(), exe);
     load_ultrawide_mod();
     println!(
@@ -834,6 +921,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&cache);
     }
 
+    /// The title's own pipeline book survives a change of translator; what
+    /// was made from the old translations does not.
+    #[test]
+    fn the_title_pipeline_book_survives_a_new_translator() {
+        let cache = std::env::temp_dir().join(format!("redhex-stale-book-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&cache);
+        let put = |file: &str| {
+            let path = cache.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, [0u8; 4]).unwrap();
+        };
+        put("shaders/00/a.bin");
+        for kept in super::TITLE_PIPELINE_FILES {
+            put(&format!("pipelines/{kept}"));
+        }
+        put("pipelines/host-pipelines.bin");
+        put("pipelines/warm-done.txt");
+        put("pipelines/old/x.bin");
+        assert_eq!(super::clear_stale_in(&cache, "new 1").unwrap(), Some(16));
+        assert!(!cache.join("shaders").exists());
+        for kept in super::TITLE_PIPELINE_FILES {
+            assert!(cache.join("pipelines").join(kept).is_file(), "{kept}");
+        }
+        assert!(!cache.join("pipelines/host-pipelines.bin").exists());
+        assert!(!cache.join("pipelines/warm-done.txt").exists());
+        assert!(!cache.join("pipelines/old").exists());
+        let _ = std::fs::remove_dir_all(&cache);
+    }
+
     #[test]
     fn loader_lock_is_reentrant_and_exclusive() {
         let lock = Arc::new(super::LoaderLock::default());
@@ -904,6 +1020,10 @@ pub fn run(_: &Path, _: Unimplemented, _: bool, _: bool, _: Console) -> Result<(
 /// DLL (141 MB) instead. Loaded now, with the game mapped and none of its code
 /// run, it finds the game; the wait gives its patcher thread time to finish
 /// before the title starts. Its own lines (`uw: ...`) go to the console.
+fn ultrawide_mod() -> bool {
+    std::env::var_os("REDHEX_ULTRAWIDE_DLL").is_some_and(|p| !p.is_empty())
+}
+
 fn load_ultrawide_mod() {
     let Some(path) = std::env::var_os("REDHEX_ULTRAWIDE_DLL").filter(|p| !p.is_empty()) else {
         return;

@@ -184,6 +184,9 @@ pub fn warm(paths: Vec<PathBuf>, file: &Path, jobs: Option<usize>, wave: Option<
     // (what is done stays in the cache; the next warm-up goes on from there).
     let limit = std::env::var("REDHEX_WARM_SECONDS").ok().and_then(|v| v.trim().parse::<u64>().ok());
     let cfg = redhex_core::Config::load()?;
+    // A cache of another translator is cleared and marked before it is
+    // filled, not by the next start or warm after it (QA F6).
+    crate::run::clear_stale_shaders(&cfg.cache_dir);
     redhex_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?);
     let paths = crate::default_paths(paths)?;
     let threads = worker_threads(jobs);
@@ -259,6 +262,9 @@ pub fn run(
         let host = Host::new(false).map_err(anyhow::Error::msg)?;
         if let Some(name) = host.adapter_name() {
             println!("pipeline adapter: {name}");
+        }
+        if let Some(sm) = host.shader_model() {
+            redhex_shader::emit::set_host_shader_model(sm);
         }
         host.translation_caps()
     } else {
@@ -416,6 +422,9 @@ pub fn run(
 /// Every shader found into the cache runs translate from.
 pub fn precompile(paths: Vec<PathBuf>, jobs: Option<usize>, list: Option<PathBuf>) -> Result<()> {
     let cfg = redhex_core::Config::load()?;
+    // A cache of another translator is cleared and marked before it is
+    // filled, not by the next start or warm after it (QA F6).
+    crate::run::clear_stale_shaders(&cfg.cache_dir);
     redhex_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?);
     let paths = crate::default_paths(paths)?;
     let threads = worker_threads(jobs);

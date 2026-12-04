@@ -55,6 +55,12 @@ pub fn run(jobs: Option<usize>, limit: Option<usize>, again: bool, used: bool, t
         return make(&dir, &these);
     }
     let began = Instant::now();
+    // As a start would (QA F6): a cache of another translator, or one with
+    // no mark, is cleared and marked now, not after it was warmed. After the
+    // launcher's `shaders` step it finds its own mark and does nothing; it
+    // is here for `redhex warm` run alone. Not in the worker processes
+    // above: their parent has done it.
+    crate::run::clear_stale_shaders(&redhex_core::Config::load()?.cache_dir);
     redhex_hle::known_pipelines::use_translations(dir.with_file_name("shaders"));
     let fingerprint = known::fingerprint();
     let done_file = dir.join("warm-done.txt");

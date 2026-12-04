@@ -9,8 +9,16 @@ static MAIN_IMAGE_BASE: AtomicUsize = AtomicUsize::new(0);
 /// Records where the title's main image is mapped. The title expects
 /// `GetModuleHandle(NULL)` and friends to return this, not our own exe.
 pub fn set_main_image(base: usize) {
+    set_main_image_retail(base, false);
+}
+
+/// Records where the title's main image is mapped, passing whether the
+/// original executable hash matched the verified retail build.
+pub fn set_main_image_retail(base: usize, retail_build: bool) {
     MAIN_IMAGE_BASE.store(base, Ordering::Release);
     crate::image_watch::start(base);
+    #[cfg(windows)]
+    crate::lod_scale::start(base, retail_build);
 }
 
 pub fn main_image() -> Option<usize> {

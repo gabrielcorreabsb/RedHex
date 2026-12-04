@@ -709,10 +709,80 @@ pub(crate) fn dropped_now() -> u64 {
     DROPPED.load(Ordering::Relaxed)
 }
 
-/// Draws, mesh dispatches and dispatches recorded but not run on the host
-/// (no host pipeline) since the last call.
-pub(crate) fn take_dropped() -> u64 {
-    DROPPED.swap(0, Ordering::Relaxed)
+/// Draws and dispatches not run on purpose since the start (`pipeline::is_skipped`
+/// or a stage of the ray-tracing structure builder while off). Kept out of
+/// [`DROPPED`] (Darner `4e8274f8`).
+static SKIPPED: AtomicU64 = AtomicU64::new(0);
+
+#[allow(dead_code)]
+pub(crate) fn skipped_all() -> u64 {
+    SKIPPED.load(Ordering::Relaxed)
+}
+
+/// Cause bucket for unexpected dropped draws/dispatches (`DROPPED`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DropReason {
+    MissingPipeline = 0,
+    BindFailed = 1,
+    MeshUnsupported = 2,
+    Other = 3,
+}
+
+const DROP_REASON_LABELS: [&str; 4] = ["NO PSO", "BIND", "MESH6", "OTHER"];
+static DROPPED_BY_REASON: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static DROPPED_PERIOD: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+fn record_dropped(reason: DropReason) {
+    DROPPED.fetch_add(1, Ordering::Relaxed);
+    DROPPED_BY_REASON[reason as usize].fetch_add(1, Ordering::Relaxed);
+    DROPPED_PERIOD[reason as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+fn not_run(pipeline: This, fallback: DropReason) {
+    let on_purpose = crate::pipeline::is_skipped(pipeline)
+        || (crate::pipeline::is_builder(pipeline) && !crate::pipeline::builder_runs());
+    if on_purpose {
+        SKIPPED.fetch_add(1, Ordering::Relaxed);
+    } else {
+        record_dropped(fallback);
+    }
+}
+
+/// Pure helper returning the dominant non-zero dropped reason `(label, count)`.
+pub(crate) fn top_dropped_label(counts: [u64; 4]) -> Option<(&'static str, u64)> {
+    let mut best: Option<(usize, u64)> = None;
+    for (idx, count) in counts.into_iter().enumerate() {
+        if count > 0 && best.is_none_or(|(_, top)| count > top) {
+            best = Some((idx, count));
+        }
+    }
+    best.map(|(idx, count)| (DROP_REASON_LABELS[idx], count))
+}
+
+/// Dominant cumulative dropped reason for the overlay debug page.
+pub(crate) fn top_dropped_reason() -> Option<(&'static str, u64)> {
+    top_dropped_label([0, 1, 2, 3].map(|i| DROPPED_BY_REASON[i].load(Ordering::Relaxed)))
+}
+
+/// Swaps the periodic `DROPPED` counter (for the 5 s frame summary) and logs a
+/// breakdown by reason whenever any unexpected draws dropped in that interval.
+pub(crate) fn take_dropped_and_log(frames: f64) -> u64 {
+    let dropped = DROPPED.swap(0, Ordering::Relaxed);
+    let period = [0, 1, 2, 3].map(|i| DROPPED_PERIOD[i].swap(0, Ordering::Relaxed));
+    let total_reasons: u64 = period.iter().sum();
+    if dropped > 0 || total_reasons > 0 {
+        tracing::info!(
+            dropped,
+            per_frame = format_args!("{:.2}", dropped as f64 / frames.max(1.0)),
+            no_pso = period[0],
+            bind = period[1],
+            mesh6 = period[2],
+            other = period[3],
+            skipped_total = skipped_all(),
+            "dropped draws since last report"
+        );
+    }
+    dropped
 }
 /// A root SRV's dynamic slot in a list, and the host copy it shows.
 type RootSlot = (u32, Option<std::sync::Arc<crate::shadow::Shadow>>);
@@ -1164,12 +1234,35 @@ pub(crate) static HEAP_TEXTURES_FULL: AtomicU64 = AtomicU64::new(0);
 /// memory is looked at again, each counted from the look before.
 const RECHECK_FRAMES: [u64; 5] = [4, 12, 40, 120, 400];
 
-fn next_texture_recheck(unchanged_looks: u8, changed_in_place: bool) -> Option<(u8, u64)> {
+/// The longest wait between looks at a texture already found changed
+/// without a notice. With [`RECHECK_FRAMES`] alone such a texture, quiet
+/// for a few looks, was looked at again only 120 and then 400 frames on:
+/// QA F1 saw changes shown 56 to ~175 frames late (2-6 s), as stains on
+/// the road. Few textures are such (23 in that run): 48 KiB a look each.
+const CHANGED_RECHECK_MAX: u64 = 12;
+
+/// The longest wait between looks at a texture whose pages the title also
+/// shows at another address (`changed_in_place` from its upload on), not
+/// yet seen changing. With [`RECHECK_FRAMES`] its first change was seen
+/// 132 to 565 frames late (QA Q4, up to ~15 s). Not 12 as for those seen
+/// changing: there are more of these, each look reads 48 KiB, and 40
+/// frames (~1.3 s at 30 fps) bounds the wait at a tenth of the old cost.
+const ALIASED_RECHECK_MAX: u64 = 40;
+
+fn next_texture_recheck(unchanged_looks: u8, changed_in_place: bool, seen_changed: bool) -> Option<(u8, u64)> {
+    let cap = if seen_changed {
+        CHANGED_RECHECK_MAX
+    } else if changed_in_place {
+        ALIASED_RECHECK_MAX
+    } else {
+        u64::MAX
+    };
     let next = usize::from(unchanged_looks) + 1;
     if let Some(&wait) = RECHECK_FRAMES.get(next) {
-        Some((next as u8, wait))
+        Some((next as u8, wait.min(cap)))
     } else {
-        changed_in_place.then_some((unchanged_looks, RECHECK_FRAMES[RECHECK_FRAMES.len() - 1]))
+        (changed_in_place || seen_changed)
+            .then_some((unchanged_looks, RECHECK_FRAMES[RECHECK_FRAMES.len() - 1].min(cap)))
     }
 }
 
@@ -1193,6 +1286,73 @@ pub(crate) static HEAP_TEXTURES_REUPLOADED_FULL: AtomicU64 = AtomicU64::new(0);
 fn full_card_pass() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("REDHEX_FULL_CARD_PASS").is_none_or(|v| v != "0"))
+}
+
+/// Why a texture picked by index, refused for want of room, was not made
+/// without its largest levels instead (`REDHEX_PRESSURE_LEVELS`): blurry
+/// would have been shown in place of black. Index into [`NOT_REDUCED`].
+#[derive(Clone, Copy)]
+pub(crate) enum NotReduced {
+    /// `REDHEX_PRESSURE_LEVELS=0` or `REDHEX_HELD_LEVELS=0`.
+    Off = 0,
+    /// The slot's view is not a placed shader view (a resource object's
+    /// view, or unordered access).
+    NotPlaced = 1,
+    /// A placed view, but of a buffer or not a plain 2D view (cube, array,
+    /// 3D...).
+    Not2d = 2,
+    /// The 48 MiB of reduced copies a frame were used up.
+    FrameCap = 3,
+    /// No title texture is known at the view's address.
+    NoTexture = 4,
+    /// The texture already had a host copy (reduced copies are first
+    /// uploads only).
+    HasCopy = 5,
+}
+
+/// Tries refused for want of room that were not made reduced, by
+/// [`NotReduced`], since the start. Tries, as `refused_no_room`: a texture
+/// left black is tried again pass after pass, so these sum to about that
+/// count; the shares tell which limit keeps textures black (QA F3.5).
+pub(crate) static NOT_REDUCED: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+/// A slot view eligible for a pressure-reduced upload (`REDHEX_PRESSURE_LEVELS`).
+#[derive(Debug, PartialEq, Eq)]
+enum ReducibleView {
+    /// Placed shader view of a 2D / 2D-array / cube / cube-array texture.
+    Placed([u32; 14], [u32; 16]),
+    /// Resource-object shader view of a 2D / 2D-array / cube / cube-array texture.
+    Resource(usize),
+}
+
+/// Whether `view` can be served with a pressure-reduced texture copy
+/// (2D, 2D array, cubemap, or cube array; shader resource views only, never
+/// buffers or UAVs), or why not; `on`: reduced uploads are enabled.
+fn reducible_view(on: bool, view: Option<View>) -> Result<ReducibleView, NotReduced> {
+    const RESOURCE_TEX2D: u32 = 3;
+    const SRV_TEX2D: u32 = 4;
+    const SRV_TEX2D_ARRAY: u32 = 5;
+    const SRV_TEXCUBE: u32 = 9;
+    const SRV_TEXCUBE_ARRAY: u32 = 10;
+    let is_2d_family = |dim: u32| matches!(dim, SRV_TEX2D | SRV_TEX2D_ARRAY | SRV_TEXCUBE | SRV_TEXCUBE_ARRAY);
+    match view {
+        _ if !on => Err(NotReduced::Off),
+        Some(View::Placed(false, resource, desc)) => {
+            if resource[0] == RESOURCE_TEX2D && is_2d_family(desc[1]) {
+                Ok(ReducibleView::Placed(resource, desc))
+            } else {
+                Err(NotReduced::Not2d)
+            }
+        }
+        Some(View::Shader(object, desc)) => {
+            if desc.is_none_or(|d| is_2d_family(d[1])) {
+                Ok(ReducibleView::Resource(object))
+            } else {
+                Err(NotReduced::Not2d)
+            }
+        }
+        _ => Err(NotReduced::NotPlaced),
+    }
 }
 
 /// Whether a texture that has its host copy is still brought up to date
@@ -2165,19 +2325,31 @@ impl State {
 
     /// Brings the host list up to date for a draw; `None` if the draw cannot
     /// run on the host.
-    fn prepare(&mut self, list: &HostList, indexed: bool) -> Option<&'static HostPipeline> {
+    fn prepare(&mut self, list: &HostList, indexed: bool) -> Result<&'static HostPipeline, Option<DropReason>> {
         self.prepare_for(list, indexed, false)
     }
 
     /// As [`State::prepare`], for draws (`mesh` false) or mesh dispatches.
-    fn prepare_for(&mut self, list: &HostList, indexed: bool, mesh: bool) -> Option<&'static HostPipeline> {
+    /// `Err(None)` denotes an intentional skip (`SKIPPED`), `Err(Some(reason))`
+    /// an unexpected drop (`DROPPED`).
+    fn prepare_for(
+        &mut self,
+        list: &HostList,
+        indexed: bool,
+        mesh: bool,
+    ) -> Result<&'static HostPipeline, Option<DropReason>> {
         if crate::pipeline::is_skipped(self.pipeline as This) {
-            return None;
+            return Err(None);
         }
-        let p = crate::pipeline::host_pipeline(self.pipeline as This)?;
+        if crate::pipeline::is_builder(self.pipeline as This) && !crate::pipeline::builder_runs() {
+            return Err(None);
+        }
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return Err(Some(DropReason::MissingPipeline));
+        };
         if p.compute || p.mesh != mesh {
             once!(mesh, "a draw or mesh dispatch with another kind of pipeline");
-            return None;
+            return Err(Some(DropReason::Other));
         }
         if p.rects && self.topology != RECTANGLES {
             // Its geometry stage would turn each triangle into a rectangle.
@@ -2189,7 +2361,7 @@ impl State {
             list.twin_use(self.depth as This, false, false);
         }
         if !self.bind(list, p, false) {
-            return None;
+            return Err(Some(DropReason::BindFailed));
         }
         let l = &list.list;
         let epoch = list.epoch();
@@ -2237,7 +2409,7 @@ impl State {
                 let v = self.index;
                 let Some(shadow) = crate::shadow::find_any(v.address, u64::from(v.size)) else {
                     self.host_ib_valid = false;
-                    return None;
+                    return Err(Some(DropReason::BindFailed));
                 };
                 shadow.refresh(list, v.address, u64::from(v.size));
                 let view = D3D12_INDEX_BUFFER_VIEW {
@@ -2276,7 +2448,7 @@ impl State {
             };
             crate::list::ensure_state(list, self.depth as This, state);
         }
-        Some(p)
+        Ok(p)
     }
 
     /// A descriptor a shader reads through a table: its host slot made if
@@ -3129,6 +3301,7 @@ impl State {
         // the last pass are made again from it; those whose new view's upload
         // has run are made from that.
         host.texture_views_remade();
+        host.texture_slots_promoted(frame);
         host.texture_slots_flip();
         // And with room, the textures whose upload left a held level
         // without the card's memory are uploaded again.
@@ -3263,7 +3436,7 @@ impl State {
                     checked;
                 if crate::texture::fingerprint(at, len) == fingerprint {
                     HEAP_TEXTURES_RECHECKED[0].fetch_add(1, Ordering::Relaxed);
-                    match next_texture_recheck(unchanged_looks, checked.changed_in_place) {
+                    match next_texture_recheck(unchanged_looks, checked.changed_in_place, checked.seen_changed) {
                         Some((looks, wait)) => {
                             checked.unchanged_looks = looks;
                             host.texture_slot_recheck(index, write, frame + wait, checked);
@@ -3317,6 +3490,7 @@ impl State {
                         unchanged_looks: 0,
                         uploaded: frame,
                         changed_in_place: changed_in_place || aliased,
+                        seen_changed: changed_in_place,
                     },
                 );
             };
@@ -3396,30 +3570,64 @@ impl State {
                 // `resource::want_level` gives the levels back). 48 MiB of
                 // such copies a frame at most. (peer GPU fork 873d00c.)
                 let reduced = !has_its_texture && !swaps && {
-                    const TEXTURE_2D_VIEW: u32 = 4;
                     let levels = crate::resource::pressure_levels();
-                    match heap.handle(index).and_then(crate::descriptor::view) {
-                        Some(View::Placed(false, resource, desc))
-                            if levels > 0 && resource[0] != 1 && desc[1] == TEXTURE_2D_VIEW && crate::resource::held_only() =>
-                        {
-                            static REDUCED: std::sync::Mutex<(u64, u64)> = std::sync::Mutex::new((u64::MAX, 0));
-                            let bytes = (there.map_or(0, |b| b as u64) >> (2 * levels)).max(1);
-                            let mut s = REDUCED.lock().unwrap_or_else(|e| e.into_inner());
-                            if s.0 != frame {
-                                *s = (frame, 0);
+                    // Why not, by [`NOT_REDUCED`] index; `None`: made reduced.
+                    let on = levels > 0 && crate::resource::held_only();
+                    let why = match reducible_view(on, heap.handle(index).and_then(crate::descriptor::view)) {
+                        Err(why) => Some(why),
+                        Ok(target) => {
+                            let resolved = match target {
+                                ReducibleView::Placed(resource, desc) => {
+                                    let address = u64::from(desc[10]) | u64::from(desc[11]) << 32;
+                                    match crate::resource::texture_at(address, &resource) {
+                                        Some(t) => Ok((t, there.map_or(0, |b| b as u64))),
+                                        None => Err(NotReduced::NoTexture),
+                                    }
+                                }
+                                ReducibleView::Resource(object) => {
+                                    let t = object as This;
+                                    if t.is_null() || crate::resource::buffer_bytes(t).is_some() {
+                                        Err(NotReduced::Not2d)
+                                    } else if !crate::resource::title_fills(t) {
+                                        Err(NotReduced::NotPlaced)
+                                    } else {
+                                        Ok((t, crate::resource::title_texture_bytes(t).unwrap_or(0)))
+                                    }
+                                }
+                            };
+                            match resolved {
+                                Err(why) => Some(why),
+                                Ok((t, full_bytes)) => {
+                                    if crate::resource::made_copy(t).is_some() {
+                                        // Already resident on the card: rebinding the slot to its
+                                        // existing copy takes 0 VRAM instead of leaving it black.
+                                        if reupload_when_full() { None } else { Some(NotReduced::HasCopy) }
+                                    } else if !crate::resource::can_reduce(t) {
+                                        Some(NotReduced::Not2d)
+                                    } else {
+                                        static REDUCED: std::sync::Mutex<(u64, u64)> =
+                                            std::sync::Mutex::new((u64::MAX, 0));
+                                        let bytes = (full_bytes >> (2 * levels)).max(1);
+                                        let mut s = REDUCED.lock().unwrap_or_else(|e| e.into_inner());
+                                        if s.0 != frame {
+                                            *s = (frame, 0);
+                                        }
+                                        if s.1 + bytes > 48 << 20 {
+                                            Some(NotReduced::FrameCap)
+                                        } else {
+                                            s.1 += bytes;
+                                            crate::resource::reduce_levels_resource(t, levels);
+                                            None
+                                        }
+                                    }
+                                }
                             }
-                            let address = u64::from(desc[10]) | u64::from(desc[11]) << 32;
-                            let ok = s.1 + bytes <= 48 << 20
-                                && crate::resource::texture_at(address, &resource)
-                                    .is_some_and(|t| crate::resource::made_copy(t).is_none());
-                            if ok {
-                                s.1 += bytes;
-                                crate::resource::reduce_levels(address, &resource, levels);
-                            }
-                            ok
                         }
-                        _ => false,
+                    };
+                    if let Some(why) = why {
+                        NOT_REDUCED[why as usize].fetch_add(1, Ordering::Relaxed);
                     }
+                    why.is_none()
                 };
                 if !has_its_texture && !swaps && !reduced {
                     refused += 1;
@@ -3496,6 +3704,7 @@ impl State {
             // The host copy holds these very bytes: nothing to upload.
             let first = match (&placed, &view) {
                 (Some(_), Some(View::Placed(_, _, desc))) => crate::resource::first_mip(desc),
+                (None, Some(View::Shader(_, Some(desc)))) => crate::resource::first_mip(desc),
                 _ => 0,
             };
             let same = !tabled && crate::texture::unchanged(resource, first);
@@ -3688,13 +3897,13 @@ impl State {
         // It may write the arguments a window holds clamped.
         self.window = None;
         if crate::pipeline::is_skipped(self.pipeline as This) {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            SKIPPED.fetch_add(1, Ordering::Relaxed);
             crate::pipeline::note_drop(self.pipeline as This);
             return;
         }
         // The ray-tracing structure builder's stages run all or none.
         if crate::pipeline::is_builder(self.pipeline as This) && !crate::pipeline::builder_runs() {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            SKIPPED.fetch_add(1, Ordering::Relaxed);
             if crate::pipeline::drop_log_on() {
                 crate::pipeline::note_why("a stage of the ray-tracing structure builder, which is off".to_owned());
             }
@@ -3707,7 +3916,7 @@ impl State {
                 pipeline = format_args!("{:#x}", self.pipeline),
                 "a dispatch without a host pipeline dropped"
             );
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            not_run(self.pipeline as This, DropReason::MissingPipeline);
             crate::pipeline::note_drop(self.pipeline as This);
             #[cfg(feature = "diagnostics")]
             self.list_dropped_roots([x, y, z]);
@@ -3718,7 +3927,7 @@ impl State {
             return;
         }
         if !self.bind(list, p, true) {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            not_run(self.pipeline as This, DropReason::BindFailed);
             // A stage of the structure builder that cannot be bound is a
             // dropped stage: the others stop too.
             if crate::pipeline::is_builder(self.pipeline as This) {
@@ -4182,10 +4391,10 @@ impl State {
         let prepared = if mesh_test() != 1 && mesh_kept(self.pipeline) {
             self.prepare_for(list, false, true)
         } else {
-            None
+            Err(None)
         };
-        let ran = if let Some(p) = prepared {
-            match list.list.cast::<ID3D12GraphicsCommandList6>() {
+        let drop_reason = match prepared {
+            Ok(p) => match list.list.cast::<ID3D12GraphicsCommandList6>() {
                 Ok(l6) => {
                     #[cfg(feature = "diagnostics")]
                     list.note_op(|| self.op_text(format!("mesh {x}"), false));
@@ -4202,19 +4411,20 @@ impl State {
                     self.drew(list, Some(p));
                     self.mesh_scissor(list, false);
                     DRAWN.fetch_add(1, Ordering::Relaxed);
-                    true
+                    return;
                 }
-                Err(_) => false,
-            }
-        } else {
-            false
+                Err(_) => Some(DropReason::MeshUnsupported),
+            },
+            Err(r) => r,
         };
-        if !ran {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+        if let Some(reason) = drop_reason {
+            not_run(self.pipeline as This, reason);
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
             #[cfg(not(feature = "diagnostics"))]
             crate::pipeline::note_drop(self.pipeline as This);
+        } else {
+            SKIPPED.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -4284,6 +4494,59 @@ impl State {
             let r = self.scissors.first().map_or([0; 4], |r| [r.left, r.top, r.right, r.bottom]);
             *census.1.entry(r).or_insert(0) += 1;
         }
+    }
+
+    /// With `REDHEX_NATIVE_1440P=1`, draws of the frontend's full-screen
+    /// triangle that still project against the legacy 3840x2160 canvas use a
+    /// matching viewport so the projection lands on the 2560x1440 target.
+    fn native_frontend_viewport(&self) -> Option<D3D12_VIEWPORT> {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if !*ENABLED.get_or_init(|| std::env::var("REDHEX_NATIVE_1440P").as_deref() == Ok("1"))
+            || self.depth != 0
+        {
+            return None;
+        }
+        let [viewport] = self.viewports.as_slice() else {
+            return None;
+        };
+        if (viewport.TopLeftX, viewport.TopLeftY, viewport.Width, viewport.Height) != (0.0, 0.0, 2560.0, 1440.0) {
+            return None;
+        }
+        let pipeline = crate::pipeline::host_pipeline(self.pipeline as This)?;
+        if !pipeline.stages.iter().any(|stage| stage.shader.hash == "0602c2384acbb3b2")
+            || !pipeline.stages.iter().any(|stage| stage.shader.hash == "a78d088fa55aa495")
+        {
+            return None;
+        }
+        let Root::Table(table) = self.roots_ref(false).first()? else {
+            return None;
+        };
+        let View::Constant(address, 480) = crate::descriptor::view(table.checked_add(64)?)? else {
+            return None;
+        };
+        let mut matrix = [0u8; 64];
+        if !crate::host::read_into(address.checked_add(64)? as *const u8, &mut matrix) {
+            return None;
+        }
+        #[rustfmt::skip]
+        let legacy_projection: [f32; 16] = [
+            2.0 / 3840.0, 0.0, 0.0, 0.0,
+            0.0, -2.0 / 2160.0, 0.0, 0.0,
+            0.0, 0.0, -1.0, 0.0,
+            -1.0, 1.0, 0.0, 1.0,
+        ];
+        if !matrix
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(legacy_projection)
+            .all(|(word, expected)| f32::from_le_bytes(*word) == expected)
+        {
+            return None;
+        }
+        static FIRST: std::sync::Once = std::sync::Once::new();
+        FIRST.call_once(|| tracing::info!("the frontend's legacy 4K projection drawn on the 1440p target"));
+        Some(D3D12_VIEWPORT { Width: 3840.0, Height: 2160.0, ..*viewport })
     }
 
     fn roots_ref(&self, compute: bool) -> &Vec<Root> {
@@ -4979,8 +5242,19 @@ impl State {
         let ready = self.prepare(list, false);
         // A pipeline with the rectangle geometry stage draws the title's
         // vertices as they are; any other gets its rectangles expanded.
-        let rects = self.topology == RECTANGLES && ready.is_some_and(|p| !p.rects);
-        let ran = ready.is_some() && (!rects || self.rectangles(list, ready.unwrap(), vertices, first));
+        let rects = self.topology == RECTANGLES && ready.as_ref().is_ok_and(|p| !p.rects);
+        let mut rect_failed = false;
+        let ran = match ready {
+            Ok(p) => {
+                if !rects || self.rectangles(list, p, vertices, first) {
+                    true
+                } else {
+                    rect_failed = true;
+                    false
+                }
+            }
+            Err(_) => false,
+        };
         if ran {
             let p = ready.unwrap();
             // Rectangles were expanded into their own vertex buffers.
@@ -4994,21 +5268,41 @@ impl State {
             if count == 3 && instances == 1 {
                 self.record_framegen_camera(list, p);
             }
+            let frontend = if count == 3 && instances == 1 {
+                self.native_frontend_viewport()
+            } else {
+                None
+            };
+            if let Some(viewport) = frontend {
+                viewports(list, &[viewport]);
+            }
             // SAFETY: an open list with everything set.
             crate::phase2_prof::inc(crate::phase2_prof::c::COM_DRAW);
             unsafe {
                 list.list
                     .DrawInstanced(count, instances, from, first_instance)
             };
+            if frontend.is_some() {
+                viewports(list, &self.viewports);
+            }
             self.drew(list, Some(p));
             DRAWN.fetch_add(1, Ordering::Relaxed);
         }
         if !ran {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
-            #[cfg(feature = "diagnostics")]
-            dropped(self.pipeline);
-            #[cfg(not(feature = "diagnostics"))]
-            crate::pipeline::note_drop(self.pipeline as This);
+            let reason = if rect_failed {
+                Some(DropReason::Other)
+            } else {
+                ready.err().flatten()
+            };
+            if let Some(reason) = reason {
+                not_run(self.pipeline as This, reason);
+                #[cfg(feature = "diagnostics")]
+                dropped(self.pipeline);
+                #[cfg(not(feature = "diagnostics"))]
+                crate::pipeline::note_drop(self.pipeline as This);
+            } else {
+                SKIPPED.fetch_add(1, Ordering::Relaxed);
+            }
         }
     }
 
@@ -5096,21 +5390,27 @@ impl State {
         if lost {
             once!("indexed rectangles not drawn");
         }
-        let prepared = if lost { None } else { self.prepare(list, true) };
-        if let Some(p) = prepared {
-            #[cfg(feature = "diagnostics")]
-            list.note_op(|| self.op_text(format!("indexed {indices}x{instances}"), false));
-            // SAFETY: an open list with everything set.
-            unsafe {
-                list.list
-                    .DrawIndexedInstanced(indices, instances, first, base, first_instance)
-            };
-            self.drew(list, Some(p));
-            DRAWN.fetch_add(1, Ordering::Relaxed);
-        } else {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
-            #[cfg(feature = "diagnostics")]
-            dropped(self.pipeline);
+        let prepared = if lost { Err(Some(DropReason::Other)) } else { self.prepare(list, true) };
+        match prepared {
+            Ok(p) => {
+                #[cfg(feature = "diagnostics")]
+                list.note_op(|| self.op_text(format!("indexed {indices}x{instances}"), false));
+                // SAFETY: an open list with everything set.
+                unsafe {
+                    list.list
+                        .DrawIndexedInstanced(indices, instances, first, base, first_instance)
+                };
+                self.drew(list, Some(p));
+                DRAWN.fetch_add(1, Ordering::Relaxed);
+            }
+            Err(Some(reason)) => {
+                not_run(self.pipeline as This, reason);
+                #[cfg(feature = "diagnostics")]
+                dropped(self.pipeline);
+            }
+            Err(None) => {
+                SKIPPED.fetch_add(1, Ordering::Relaxed);
+            }
         }
     }
 }
@@ -5396,8 +5696,8 @@ impl State {
             }
         };
         let ran = match kind {
-            DRAW | INDEXED => self.prepare(list, kind == INDEXED).is_some(),
-            MESH => self.prepare_for(list, false, true).is_some(),
+            DRAW | INDEXED => self.prepare(list, kind == INDEXED).is_ok(),
+            MESH => self.prepare_for(list, false, true).is_ok(),
             DISPATCH => self.bind(list, p, true),
             _ => false,
         };
@@ -6051,20 +6351,79 @@ fn staging_budget_per_frame(vram_budget: Option<u64>) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_texture_recheck, staging_budget_per_frame};
+    use super::{NOT_REDUCED, NotReduced, View, next_texture_recheck, reducible_view, staging_budget_per_frame};
+
+    #[test]
+    fn only_placed_plain_2d_views_are_made_reduced_and_every_reason_has_a_counter() {
+        let mut resource = [0u32; 14];
+        let mut desc = [0u32; 16];
+        resource[0] = 3;
+        desc[1] = 4;
+        let why = |on, view| reducible_view(on, view).err().map(|w: NotReduced| w as usize);
+        assert_eq!(why(true, Some(View::Placed(false, resource, desc))), None);
+        assert_eq!(why(false, Some(View::Placed(false, resource, desc))), Some(NotReduced::Off as usize));
+        assert_eq!(why(true, None), Some(NotReduced::NotPlaced as usize));
+        assert_eq!(why(true, Some(View::Placed(true, resource, desc))), Some(NotReduced::NotPlaced as usize));
+        assert_eq!(why(true, Some(View::Unordered(1, 0, None))), Some(NotReduced::NotPlaced as usize));
+        // 2D array, cube, cube array SRVs are accepted for placed and resource views; 3D and buffers are Not2d.
+        for dim in [5, 9, 10] {
+            let mut d = desc;
+            d[1] = dim;
+            assert_eq!(why(true, Some(View::Placed(false, resource, d))), None);
+            let mut srv = [0u32; 10];
+            srv[1] = dim;
+            assert_eq!(why(true, Some(View::Shader(1, Some(srv)))), None);
+        }
+        assert_eq!(why(true, Some(View::Shader(1, None))), None);
+        let mut srv_3d = [0u32; 10];
+        srv_3d[1] = 8;
+        assert_eq!(why(true, Some(View::Shader(1, Some(srv_3d)))), Some(NotReduced::Not2d as usize));
+        let mut srv_buf = [0u32; 10];
+        srv_buf[1] = 1;
+        assert_eq!(why(true, Some(View::Shader(1, Some(srv_buf)))), Some(NotReduced::Not2d as usize));
+        let mut d3d = desc;
+        d3d[1] = 8;
+        assert_eq!(why(true, Some(View::Placed(false, resource, d3d))), Some(NotReduced::Not2d as usize));
+        let mut buffer = resource;
+        buffer[0] = 1;
+        assert_eq!(why(true, Some(View::Placed(false, buffer, desc))), Some(NotReduced::Not2d as usize));
+        for w in [
+            NotReduced::Off,
+            NotReduced::NotPlaced,
+            NotReduced::Not2d,
+            NotReduced::FrameCap,
+            NotReduced::NoTexture,
+            NotReduced::HasCopy,
+        ] {
+            assert!((w as usize) < NOT_REDUCED.len());
+        }
+    }
 
     #[test]
     fn only_previously_changed_textures_keep_the_final_recheck_interval() {
-        for changed in [false, true] {
-            assert_eq!(next_texture_recheck(0, changed), Some((1, 12)));
-            assert_eq!(next_texture_recheck(1, changed), Some((2, 40)));
-            assert_eq!(next_texture_recheck(2, changed), Some((3, 120)));
-            assert_eq!(next_texture_recheck(3, changed), Some((4, 400)));
-        }
-        assert_eq!(next_texture_recheck(4, false), None);
-        let (looks, wait) = next_texture_recheck(4, true).unwrap();
-        assert_eq!((looks, wait), (4, 400));
-        assert_eq!(next_texture_recheck(looks, true), Some((4, 400)));
+        assert_eq!(next_texture_recheck(0, false, false), Some((1, 12)));
+        assert_eq!(next_texture_recheck(1, false, false), Some((2, 40)));
+        assert_eq!(next_texture_recheck(2, false, false), Some((3, 120)));
+        assert_eq!(next_texture_recheck(3, false, false), Some((4, 400)));
+        assert_eq!(next_texture_recheck(4, false, false), None);
+    }
+
+    #[test]
+    fn a_texture_shown_at_another_address_is_looked_at_every_40_frames_at_most() {
+        assert_eq!(next_texture_recheck(0, true, false), Some((1, 12)));
+        assert_eq!(next_texture_recheck(1, true, false), Some((2, 40)));
+        assert_eq!(next_texture_recheck(2, true, false), Some((3, 40)));
+        assert_eq!(next_texture_recheck(3, true, false), Some((4, 40)));
+        assert_eq!(next_texture_recheck(4, true, false), Some((4, 40)));
+    }
+
+    #[test]
+    fn a_texture_seen_changed_without_a_notice_is_looked_at_every_12_frames_at_most() {
+        assert_eq!(next_texture_recheck(0, true, true), Some((1, 12)));
+        assert_eq!(next_texture_recheck(1, true, true), Some((2, 12)));
+        assert_eq!(next_texture_recheck(2, true, true), Some((3, 12)));
+        assert_eq!(next_texture_recheck(3, true, true), Some((4, 12)));
+        assert_eq!(next_texture_recheck(4, true, true), Some((4, 12)));
     }
 
     #[test]
@@ -6122,5 +6481,24 @@ mod record_hash_tests {
         // (One record of zeros is among the above.)
         let zeros: Vec<u64> = (2..100).map(|n| of(&vec![[0; 3]; n])).collect();
         assert!(zeros.iter().all(|h| seen.insert(*h)));
+    }
+
+    #[test]
+    fn dropped_breakdown_picks_highest_reason_and_excludes_intentional_skips() {
+        use std::sync::atomic::Ordering::Relaxed;
+        assert_eq!(super::top_dropped_label([0, 0, 0, 0]), None);
+        assert_eq!(super::top_dropped_label([12, 40, 3, 1]), Some(("BIND", 40)));
+        assert_eq!(super::top_dropped_label([171, 4, 0, 0]), Some(("NO PSO", 171)));
+        assert_eq!(super::top_dropped_label([0, 0, 9, 9]), Some(("MESH6", 9)));
+
+        // Direct atomic smoke check (--test-threads=1 in this module).
+        let before_drop = super::DROPPED.load(Relaxed);
+        let before_skip = super::skipped_all();
+        super::record_dropped(super::DropReason::BindFailed);
+        assert_eq!(super::DROPPED.load(Relaxed), before_drop + 1);
+        assert_eq!(super::skipped_all(), before_skip);
+        super::SKIPPED.fetch_add(1, Relaxed);
+        assert_eq!(super::DROPPED.load(Relaxed), before_drop + 1);
+        assert_eq!(super::skipped_all(), before_skip + 1);
     }
 }

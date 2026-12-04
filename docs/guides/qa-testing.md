@@ -7,6 +7,7 @@ The rules for the numbers themselves (fixed scenario, 3 runs, what counts as noi
 ```mermaid
 flowchart LR
     gate["Step 1: automated gate<br/>xtask, policy, tests"]
+    synth["Step 1.5 (optional): synthetic benchmarks<br/>run-synth-bench.ps1"]
     pkg["Step 2: release package<br/>package-release.ps1"]
     pre["Pre-flight<br/>Verify / Repair"]
     warm["Step 3: Warm Shaders"]
@@ -14,6 +15,7 @@ flowchart LR
     read["run folders<br/>run.json, logs, CSV"]
     rep["Summary table<br/>docs/reports/"]
 
+    gate -. "optional" .-> synth --> pkg
     gate --> pkg --> pre --> warm --> ab --> read --> rep
     pkg -. "diagnostics twin folder, step 6" .-> ab
 ```
@@ -60,6 +62,27 @@ Notes:
 - Under the debug layer the replay test tolerates one known barrier mismatch (error 527) in its combined-submission mode only; any other validation error fails it.
 - Never run `cargo` while `redhex.exe` is running, and only one process may use the GPU at a time (`heavy.lock` in [AGENTS.md](../../AGENTS.md)).
 
+## 1.5. Synthetic benchmarks (fast pre-A/B check)
+
+`scripts\run-synth-bench.ps1` runs small benchmarks whose inputs are all made in code (no title files, dumps or captures), one process at a time, in a few minutes. They serve two purposes:
+
+1. **Correctness and hardware activation.** Each benchmark checks what it measures: hashes of what the card wrote against a CPU reference, that the feature is really on (GPU upload heaps, enhanced barriers, tight alignment, the SM 6.8 wave range), and, with `-DebugLayer`, that the D3D12 debug layer reported no error. A failed check prints `ok=false` and fails the run.
+2. **An isolated perf and VRAM pre-filter.** Each compares a baseline with a candidate (2 warm-up passes, then 9 alternating samples for the GPU benchmarks; medians and spread) for one mechanism at a time: constant ring and GPU upload heaps, card-copy barriers, tight alignment and pool placement, root-signature layout, shader wave range and cache key, indirect clamps, texture detiling, shader structurisation and the memory-window search.
+
+```powershell
+# Everything, GPU benchmarks under the debug layer
+powershell -ExecutionPolicy Bypass -File scripts\run-synth-bench.ps1 -Suite all -DebugLayer
+
+# One suite: rdna4-core, shader-v8, indirect, formats or xmem
+powershell -ExecutionPolicy Bypass -File scripts\run-synth-bench.ps1 -Suite rdna4-core
+
+# Compare with an earlier run (a candidate more than 5 % worse is a WARN)
+powershell -ExecutionPolicy Bypass -File scripts\run-synth-bench.ps1 -Suite all -Compare runs\synth-<earlier>\results.json
+```
+
+The runner refuses to start while `redhex.exe`, `cargo` or `rustc` runs, sets `REDHEX_DXIL` when `.refs\tools\dxc\bin\x64\dxil.dll` exists, and writes `results.json` (with commit, GPU, driver, CPU and OS) and `summary.md` into `runs\synth-<timestamp>\` (ignored by git). Verdicts: PASS, WARN (spread above 25 % or a regression against `-Compare`), SKIP (the adapter lacks the feature) and FAIL; any FAIL exits 1. With `-DebugLayer` it sets `REDHEX_TEST_D3D_DEBUG=1` for the GPU benchmarks only.
+
+Synthetic gains never replace the final Smoke A/B ([Measuring a run](../measurement.md)): only that decides, with Native FPS (FG OFF), p95/p99 frame times, peak VRAM and Windows commit on identical warm-cache runs. Use the synthetic run to drop a candidate early or to confirm a feature is active, not to claim a win.
 ## 2. A release package for testing
 
 Testers should run what users run: the packaged release, not `target\release\redhex.exe`. `scripts\package-release.ps1` builds it from a clean tree and refuses a dirty one, so commit first (and keep local files such as `config.bat` and `launcher_prefs.bat` out of the tree).
@@ -89,11 +112,10 @@ When you open the extracted launcher:
 - **Warm all pipelines** compiles every known pipeline (tens of thousands). Takes several minutes; do it once per build before a measurement battery, so no run pays for compilation.
 - **Fix / Reset Shaders** clears the cache.
 
-**Caution after changing builds.** The game checks the cache's translator mark at start-up and deletes `shaders\` and `pipelines\` when the mark is missing or names another translator; the warm-up does not check that mark yet (roadmap item F6). So, after switching to a new build, the first play can throw away the cache you just warmed. Until that is fixed:
+**After changing builds.** The game and the warm-up both check the cache's translator mark and delete `shaders\` and `pipelines\` when the mark is missing or names another translator (since 2026.12.8 the warm-up's translate step does it first, so neither its own pipeline step nor the first play throws away what it made; roadmap item F6). The title's pipeline book (`known-shaders.bin`, `known-pipelines.bin`, `early-pipelines.txt` in `pipelines\`) survives a change of translator, so the first warm after an update still knows what to build. A warm that knows 0 pipelines ends with a warning, not `[OK]`. Still:
 
-1. After switching builds, play once (to the open world, then quit), then warm again.
-2. Confirm the cache survived: at exit the run log's `host pipeline library saved` line should show `loaded` much larger than `made`. A run with `loaded` near zero ran on a cold cache and is not comparable.
-3. Keep one cache folder per build under test (`CacheDir` in `storage.ini` beside the launcher; the default `%LOCALAPPDATA%\redhex\cache` is shared by every extracted release), or set `REDHEX_KEEP_OLD_SHADERS=1` when alternating builds.
+1. Confirm the cache survived: at exit the run log's `host pipeline library saved` line should show `loaded` much larger than `made`. A run with `loaded` near zero ran on a cold cache and is not comparable. Exception: the first session after a change of translator rebuilds `host-pipelines.bin` (deleted with the old translations; warm does not write it), so it shows `made` larger than `loaded` even after a full warm. Check instead that no frame waited on pipelines (`0 being made` in the frame lines, no compute waiting) and measure from the second session on.
+2. Keep one cache folder per build under test (`CacheDir` in `storage.ini` beside the launcher; the default `%LOCALAPPDATA%\redhex\cache` is shared by every extracted release), or set `REDHEX_KEEP_OLD_SHADERS=1` when alternating builds: two builds with different translators over one cache clear it for each other.
 
 ## 4. The Smoke A/B tab
 
@@ -140,7 +162,7 @@ Each session writes `runs\smoke-<yyyyMMdd-HHmmss>\` beside the launcher, with on
 
 **Check that the switch went in.** Open each run's `run.json` and look for your switch under `env_diff`: B's runs should show `REDHEX_...` with B's value, A's runs A's value. A typo in the test variables (a name that does not start with `REDHEX_`, `MIMALLOC_` or `RUST_LOG`) is dropped, and the two configurations end up identical.
 
-**Summarise by hand when the automatic summary fails.** When the launcher has to stop the runtime at the end of a run, the summary can fail with `run.log` "in use by another process" (roadmap item F9). The run's data is complete; run the parser yourself once the runtime has exited:
+**Summarise by hand when the automatic summary fails.** Before 2026.12.6 the summary failed with `run.log` "in use by another process" when the launcher had to stop the runtime (roadmap item F9, fixed). If a summary is missing for any reason, the run's data is complete; run the parser yourself:
 
 ```powershell
 $run = "runs\smoke-<stamp>\A-01"
@@ -153,7 +175,7 @@ powershell -ExecutionPolicy Bypass -File scripts\measure-parse.ps1 -Label "A run
 
 ## 5. PresentMon
 
-- The launcher looks for `PresentMon-*.exe` only in `<launcher folder>\.refs\tools\presentmon\`, the repository layout that `scripts\setup-refs.ps1 -DownloadTools` fills. An extracted release has no such folder, so the Smoke tab reports PresentMon as not installed (roadmap item F8). Until that is fixed, create the folder inside the extracted release and copy the same `PresentMon-<version>-x64.exe` you use in the repository (compare its SHA-256).
+- The launcher searches for `PresentMon-*.exe` or `PresentMon.exe` (excluding `PresentMon-x86`) in order across: `<launcher folder>\.refs\tools\presentmon\` (filled by `scripts\setup-refs.ps1 -DownloadTools`), `<launcher folder>\tools\presentmon\` (easy drop-in folder for extracted releases), and `PATH`. If none is present, the Smoke tab shows a hint below the phase inputs and still captures `frame-times.csv` without PresentMon.
 - PresentMon needs administrator rights to read present events. The launcher starts it elevated for each run, so expect a UAC prompt at the start of every run; answer it before the warm-up ends.
 - Without PresentMon the runtime's `frame-times.csv` still gives FPS, p95/p99 and frame counts, but not CPU busy / GPU busy.
 
@@ -176,6 +198,35 @@ Lines to read in each run's `run.log`:
 | `host pipeline library saved` | At exit: `loaded` (from cache) against `made` (compiled this run), the cache health check of section 3 |
 
 Read the diagnostics build for shares and counters, not for absolute FPS; native FPS comparisons come from release runs.
+
+Also in every build: `textures blurry instead of black ...` (first uploads made without their largest levels, levels given back) and the line after it, `tries refused for want of room and left black, by why not made blurry ...`. Count black textures by `null_no_room` and blurry ones by that line: `refused_no_room` counts tries (a texture is tried again pass after pass), so it measures pressure, not how many textures were affected.
+
+## 6a. The overlay: debug page and marks
+
+`REDHEX_PANEL=1` (in the Extra field) shows the overlay; `REDHEX_PANEL_POS` picks its corner.
+
+| Key | What it does |
+|---|---|
+| `F3` | Steps through hidden, the stats HUD, and the HUD with the debug page under it (over it in a bottom corner) |
+| `F4` | Writes `MARK n (F4)` to `run.log` with the debug page's numbers, overlay shown or not; the overlay shows `MARK n` for 3 s. `Alt+F4` is left alone |
+
+Press `F4` the moment you see a defect (a stain, a black wall, a plastic face) and note the number; afterwards search `run.log` for `MARK n` instead of matching times by hand.
+
+The debug page, row by row:
+
+| Row | Reads |
+|---|---|
+| Stamp | Console, VRAM tier, keep and room lines in effect, shader translator: a screenshot says what it was taken with |
+| `VRAM` bar | The card's use as the textures' line counts it (with the room kept for buffer copies and render targets) against the live DXGI budget; red past the room line. Grey mark: keep line; orange mark: room line; thin white bar: the real use |
+| `USED`, `COUNTED`, `BUDGET DOWN`, `ROOM` | The bar's numbers; how far the budget fell since the start (other programs using the card); whether new textures get room |
+| `TEX`, `BUF`, `RT`, `OTHER`, `SHARED` | What holds the card, and the process's memory in system RAM |
+| `PER S` / `TOTAL` | Black, blurry, given back, refused tries, textures changed unnoticed: per second and since the start |
+| `NOT BLURRY` | Why refused textures were left black instead of blurry, as shares of tries |
+| Last row | Pipelines compiling, draws dropped a frame, free commit, pressure level |
+
+Over the frame-time line a tick marks each frame in which textures went black (pink), were refused (orange) or pipelines were compiling (cyan): a spike under a pink tick waited on the card's memory, under a cyan one on a pipeline.
+
+To test 8 GB or 12 GB VRAM behavior on a larger card without hardware swaps, set `REDHEX_TEST_VRAM_BUDGET_MB` (for example `7600` or `11264`): the runtime clamps its reported DXGI local budget (and adapter tier detection) to `min(reported, cap)`.
 
 ## 7. Scenario and noise
 

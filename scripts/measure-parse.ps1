@@ -58,10 +58,13 @@ $KeyPatterns = @(
 
 function Get-Stats([double[]]$v) {
     if (-not $v -or $v.Count -eq 0) { return $null }
-    $s = [double[]]($v | Sort-Object)
+    [double[]]$s = $v.Clone()
+    [Array]::Sort($s)
     $n = $s.Count
     $pct = { param($p) $s[[math]::Min($n - 1, [math]::Max(0, [math]::Ceiling($p * $n) - 1))] }
-    $mean = ($s | Measure-Object -Average).Average
+    [double]$sum = 0.0
+    foreach ($x in $s) { $sum += $x }
+    $mean = $sum / $n
     [pscustomobject]@{
         N    = $n
         Mean = $mean
@@ -122,6 +125,7 @@ $frameRows = @()
 $busyRows = @()
 
 # --- PresentMon ---------------------------------------------------------
+[Console]::Out.WriteLine("[stage] presentmon")
 if ($PresentMon) {
     $rows = @(Import-Csv -LiteralPath $PresentMon)
     $appCol = Get-Column $rows @('Application', 'ProcessName')
@@ -150,6 +154,7 @@ if ($PresentMon) {
 }
 
 # --- Runtime frame-time CSV ---------------------------------------------
+[Console]::Out.WriteLine("[stage] frame-times")
 if ($FrameTimes) {
     $rows = @(Import-Csv -LiteralPath $FrameTimes | Where-Object { [double]::Parse($_.elapsed_s, $inv) -ge $SkipSeconds })
     $frameRows += Get-FrameSummary (ConvertTo-Doubles $rows 'dt_ms') "runtime dt_ms"
@@ -176,39 +181,68 @@ if ($busyRows.Count -gt 0) {
 
 # --- Log families -------------------------------------------------------
 if ($Log) {
-    $prefix = [regex]'^(?<ts>\d{4}-\d\d-\d\dT[\d:.]+Z?)\s+(?<lvl>TRACE|DEBUG|INFO|WARN|ERROR)\s+(?<target>[\w:]+):\s(?<msg>.*)$'
-    $number = [regex]'(?<![A-Za-z_\d.])-?\d+(?:\.\d+)?'
-    $families = @{}
-    $order = New-Object System.Collections.Generic.List[string]
+    [Console]::Out.WriteLine("[stage] log-read")
+    $prefix = [regex]::new('^(?<ts>\d{4}-\d\d-\d\dT[\d:.]+Z?)\s+(?<lvl>TRACE|DEBUG|INFO|WARN|ERROR)\s+(?<target>[\w:]+):\s(?<msg>.*)$', [System.Text.RegularExpressions.RegexOptions]::Compiled)
+    $number = [regex]::new('(?<![A-Za-z_\d.])-?\d+(?:\.\d+)?', [System.Text.RegularExpressions.RegexOptions]::Compiled)
+    $families = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[double[]]]]::new()
+    $order = [System.Collections.Generic.List[string]]::new()
     $t0 = $null
-    foreach ($line in [System.IO.File]::ReadLines((Resolve-Path -LiteralPath $Log))) {
-        $m = $prefix.Match($line)
-        if (-not $m.Success) { continue }
-        $ts = [datetime]::MinValue
-        if ([datetime]::TryParse($m.Groups['ts'].Value, $inv, [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$ts)) {
-            if ($null -eq $t0) { $t0 = $ts }
-            if (($ts - $t0).TotalSeconds -lt $SkipSeconds) { continue }
+    $hasT0 = $false
+    # Opened sharing write and delete: a runtime just stopped may still hold
+    # its log for a moment (QA F9), and File.ReadLines refuses that.
+    $logStream = [System.IO.FileStream]::new((Resolve-Path -LiteralPath $Log).ProviderPath,
+        [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+        [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+    $logReader = [System.IO.StreamReader]::new($logStream, [System.Text.Encoding]::UTF8, $true, 65536)
+    try {
+        while ($null -ne ($line = $logReader.ReadLine())) {
+            $m = $prefix.Match($line)
+            if (-not $m.Success) { continue }
+            $ts = [datetime]::MinValue
+            if ([datetime]::TryParse($m.Groups['ts'].Value, $inv, [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$ts)) {
+                if (-not $hasT0) { $t0 = $ts; $hasT0 = $true }
+                if (($ts - $t0).TotalSeconds -lt $SkipSeconds) { continue }
+            }
+            $msg = $m.Groups['msg'].Value
+            $key = $number.Replace($msg, '#')
+            $matches = $number.Matches($msg)
+            $values = [double[]]::new($matches.Count)
+            for ($mi = 0; $mi -lt $matches.Count; $mi++) {
+                $parsed = 0.0
+                if ([double]::TryParse($matches[$mi].Value, [System.Globalization.NumberStyles]::Float, $inv, [ref]$parsed)) {
+                    $values[$mi] = $parsed
+                }
+            }
+            $bucket = $null
+            if (-not $families.TryGetValue($key, [ref]$bucket)) {
+                $bucket = [System.Collections.Generic.List[double[]]]::new()
+                $families[$key] = $bucket
+                $order.Add($key)
+            }
+            $bucket.Add($values)
         }
-        $msg = $m.Groups['msg'].Value
-        $key = $number.Replace($msg, '#')
-        $values = @($number.Matches($msg) | ForEach-Object { [double]::Parse($_.Value, $inv) })
-        if (-not $families.ContainsKey($key)) {
-            $families[$key] = New-Object System.Collections.Generic.List[object]
-            $order.Add($key)
-        }
-        $families[$key].Add($values)
+    } finally {
+        $logReader.Dispose()
     }
 
-    $csv = New-Object System.Collections.Generic.List[object]
+    [Console]::Out.WriteLine("[stage] log-stats")
+    $csv = [System.Collections.Generic.List[object]]::new($order.Count)
     foreach ($key in $order) {
         $samples = $families[$key]
-        $width = ($samples | ForEach-Object { $_.Count } | Measure-Object -Maximum).Maximum
-        $means = @(); $p95s = @()
+        $width = 0
+        foreach ($arr in $samples) {
+            if ($arr.Length -gt $width) { $width = $arr.Length }
+        }
+        $means = [System.Collections.Generic.List[string]]::new($width)
+        $p95s = [System.Collections.Generic.List[string]]::new($width)
         for ($i = 0; $i -lt $width; $i++) {
-            $col = [double[]]@($samples | Where-Object { $_.Count -gt $i } | ForEach-Object { $_[$i] })
-            $st = Get-Stats $col
-            $means += (Format-Num $st.Mean)
-            $p95s += (Format-Num $st.P95)
+            $colList = [System.Collections.Generic.List[double]]::new($samples.Count)
+            foreach ($arr in $samples) {
+                if ($arr.Length -gt $i) { $colList.Add($arr[$i]) }
+            }
+            $st = Get-Stats ($colList.ToArray())
+            $means.Add((Format-Num $st.Mean))
+            $p95s.Add((Format-Num $st.P95))
         }
         $csv.Add([pscustomobject]@{
             Count  = $samples.Count
@@ -239,6 +273,7 @@ if ($Log) {
     $md.Add("")
 }
 
+[Console]::Out.WriteLine("[stage] write-summary")
 $md | Out-File -LiteralPath "$Out.md" -Encoding utf8
 Write-Host "Wrote $Out.md"
 if ($Log) { Write-Host "Wrote $Out-log.csv" }

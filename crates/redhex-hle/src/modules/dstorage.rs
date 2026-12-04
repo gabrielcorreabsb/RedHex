@@ -25,13 +25,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::os::windows::fs::FileExt;
 use std::os::windows::io::FromRawHandle;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use redhex_formats::bcpack::{self, Tables};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, SetEvent};
+use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_RANDOM_ACCESS;
+use windows_sys::Win32::System::Threading::{
+    CreateEventW, GetCurrentThread, ResetEvent, SetEvent, SetThreadPriority,
+};
 
 use super::xasync::{E_INVALIDARG, E_NOTIMPL, E_PENDING};
 use super::xgameruntime::{Guid, HRESULT, Methods, Object, S_OK, add_ref, missing, put};
@@ -120,6 +123,13 @@ fn from_win32(error: &std::io::Error) -> HRESULT {
 type Factory = *const Object;
 
 /// Opens `path` for reading; the file object owns the handle.
+///
+/// The handle is opened for random access (`FILE_FLAG_RANDOM_ACCESS`): the
+/// title's archive reads are scattered through its packs, so the host's
+/// aggressive sequential read-ahead would only fetch bytes the next request
+/// does not name. It replaces the default sequential-scan hint without
+/// touching the file cache (`FILE_FLAG_NO_BUFFERING` is only for `Io::Direct`,
+/// [`read_flags`]).
 extern "system" fn open_file(_: Factory, path: *const u16, iid: *const Guid, out: Out) -> HRESULT {
     const GENERIC_READ: u32 = 0x8000_0000;
     const FILE_SHARE_READ: u32 = 1;
@@ -134,7 +144,7 @@ extern "system" fn open_file(_: Factory, path: *const u16, iid: *const Guid, out
         FILE_SHARE_READ,
         std::ptr::null(),
         OPEN_EXISTING,
-        0,
+        FILE_FLAG_RANDOM_ACCESS,
         std::ptr::null_mut(),
     );
     // SAFETY: the title passes a NUL-terminated path.
@@ -230,11 +240,15 @@ extern "system" fn create_queue(
     let error_event = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) } as usize;
     let mut lane = Lane::new(desc.priority, desc.capacity);
     lane.error_event = error_event;
+    let shared = Arc::clone(&lane.unsubmitted);
     lanes.lanes.insert(id, lane);
     drop(lanes);
     put(
         out,
-        Instance::create(Object::new("dstorage queue", &QUEUE_VTABLE), Queue { id, error_event }),
+        Instance::create(
+            Object::new("dstorage queue", &QUEUE_VTABLE),
+            Queue { id, error_event, commands: shared },
+        ),
     )
 }
 
@@ -348,7 +362,7 @@ struct Files {
 
 impl Files {
     fn new(first: std::fs::File, io: Io) -> Files {
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let workers = workers();
         let others = match io {
             Io::One => 0,
             Io::Overlapped => 1,
@@ -364,22 +378,135 @@ impl Files {
 
     /// Reads at `offset`; as [`FileExt::seek_read`].
     fn read_at(&self, out: &mut [u8], offset: u64) -> std::io::Result<usize> {
-        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_NO_BUFFERING, FILE_FLAG_OVERLAPPED};
-        let flags = match self.io {
-            Io::One | Io::Handles => 0,
-            Io::Overlapped => FILE_FLAG_OVERLAPPED,
-            Io::Direct => FILE_FLAG_OVERLAPPED | FILE_FLAG_NO_BUFFERING,
-        };
-        let other = match self.others.len() {
-            0 => None,
-            n => self.others[this_thread() % n].get_or_init(|| reopen(&self.first, flags)).as_ref(),
-        };
+        let other = self.other_handle();
         match (other, self.io) {
             (Some(file), Io::Overlapped) => read_overlapped(file, out, offset),
             (Some(file), Io::Direct) => read_direct(file, out, offset),
             (file, _) => file.unwrap_or(&self.first).seek_read(out, offset),
         }
     }
+
+    /// This worker's handle, opened to read as `io` says, if there is one.
+    fn other_handle(&self) -> Option<&std::fs::File> {
+        match self.others.len() {
+            0 => None,
+            n => self.others[this_thread() % n]
+                .get_or_init(|| reopen(&self.first, read_flags(self.io)))
+                .as_ref(),
+        }
+    }
+
+    /// This worker's handle for a read past the file cache, if there is one
+    /// (`None` when it could not be opened again: the read falls back).
+    fn direct_handle(&self) -> Option<&std::fs::File> {
+        match self.io {
+            Io::Direct => self.other_handle(),
+            _ => None,
+        }
+    }
+}
+
+/// The flags a worker's handle is opened again with, for a read as `io` says.
+///
+/// Every way of reading but `Io::Direct` asks for random access
+/// (`FILE_FLAG_RANDOM_ACCESS`), as [`open_file`] does: it keeps the host from
+/// reading further ahead than the request names, and it is a hint that leaves
+/// the file cache alone. `Io::Direct` reads past that cache
+/// (`FILE_FLAG_NO_BUFFERING`) with its reads side by side
+/// (`FILE_FLAG_OVERLAPPED`), so those two flags are all it takes.
+fn read_flags(io: Io) -> u32 {
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_NO_BUFFERING, FILE_FLAG_OVERLAPPED};
+    match io {
+        Io::One | Io::Handles => FILE_FLAG_RANDOM_ACCESS,
+        Io::Overlapped => FILE_FLAG_OVERLAPPED | FILE_FLAG_RANDOM_ACCESS,
+        Io::Direct => FILE_FLAG_OVERLAPPED | FILE_FLAG_NO_BUFFERING,
+    }
+}
+
+/// How many workers unpack where they share the frame's `processors`: a
+/// quarter of them, 2 at least and 8 at most.
+///
+/// Adapted from SandBar `6e848a4d` (thatblend), which found this on a Ryzen 7
+/// 9800X3D: one cache serves all eight cores, so there is no half the frame
+/// is not on for the workers to take, and they run on the frame's own
+/// processors. When the camera turns the title asks for the textures of what
+/// comes into view, hundreds of requests a second, and every worker unpacks at
+/// once; each takes the write watch's lock (`redhex-gpu`'s `watch`) for the
+/// pages it writes, as the threads a frame waits for do for every refresh,
+/// and with as many workers as processors, below normal priority, one of them
+/// loses its processor with the lock held. A quarter of the processors at
+/// normal priority measured 28 -> 20 % of the frames over 60 ms in their
+/// swings (their report in the commit). It costs throughput while the camera
+/// turns: 6.7 against 9.8 MB of textures made ready for the card a frame.
+///
+/// Unlike the reference, this is not conditional on where the process was
+/// placed: `redhex-gpu`'s affinity helpers (`off_the_frames_cores` and the
+/// like) do not exist in this base and are out of this port's scope, so the
+/// cap applies everywhere. It is what `REDHEX_DSTORAGE_WORKERS=auto` means.
+fn shared_workers(processors: usize) -> usize {
+    (processors / 4).clamp(2, 8)
+}
+
+/// How many workers run the submitted requests (`REDHEX_DSTORAGE_WORKERS`).
+///
+/// `auto`: [`shared_workers`] of the processors (4 on a 16-thread Ryzen 7
+/// 9800X3D, a quarter of them, so the workers do not contend with a frame's
+/// own threads for the cores); a positive integer, 1 to 64 (as many as
+/// asked); unset, or anything else: one per processor, which is the baseline
+/// the switch is measured against. Read once, when the scheduler first starts.
+fn workers() -> usize {
+    static WORKERS: OnceLock<usize> = OnceLock::new();
+    *WORKERS.get_or_init(|| {
+        let all = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let asked = std::env::var("REDHEX_DSTORAGE_WORKERS").ok();
+        let workers = workers_from(asked.as_deref(), all);
+        tracing::info!(
+            workers,
+            all,
+            asked = asked.as_deref(),
+            "dstorage: workers (REDHEX_DSTORAGE_WORKERS; auto: a quarter of the processors)"
+        );
+        workers
+    })
+}
+
+/// [`workers`] from the switch's value and the processor count.
+fn workers_from(value: Option<&str>, all: usize) -> usize {
+    match value.map(str::trim) {
+        Some("auto") => shared_workers(all),
+        Some(value) => match value.parse::<i64>() {
+            Ok(n) if n > 0 => n.min(64) as usize,
+            _ => all,
+        },
+        None => all,
+    }
+}
+
+/// The priority each worker thread takes on startup
+/// (`REDHEX_DSTORAGE_PRIORITY`): the Win32 `THREAD_PRIORITY` value, clamped
+/// to -2..=2 (below normal, below normal, normal, above normal, highest).
+/// Unset: 0, normal priority. Read once, when the scheduler first starts.
+fn priority() -> i32 {
+    static PRIORITY: OnceLock<i32> = OnceLock::new();
+    *PRIORITY.get_or_init(|| {
+        let asked = std::env::var("REDHEX_DSTORAGE_PRIORITY").ok();
+        let priority = priority_from(asked.as_deref());
+        tracing::info!(
+            priority,
+            asked = asked.as_deref(),
+            "dstorage: worker priority (REDHEX_DSTORAGE_PRIORITY)"
+        );
+        priority
+    })
+}
+
+/// [`priority`] from the switch's value: unset or not a number is normal
+/// priority, and anything else is clamped to -2..=2.
+fn priority_from(value: Option<&str>) -> i32 {
+    value
+        .and_then(|v| v.trim().parse::<i32>().ok())
+        .unwrap_or(0)
+        .clamp(-2, 2)
 }
 
 /// Our own reference to a file object, for a read that is queued or
@@ -508,12 +635,13 @@ fn read_overlapped(file: &std::fs::File, out: &mut [u8], offset: u64) -> std::io
     })
 }
 
+/// Every disk's sectors are at most this; a read past the file cache has its
+/// offsets, sizes and addresses as multiples of it.
+const SECTOR: usize = 4096;
+
 /// A read past the file cache: of the whole sectors around the bytes, into
 /// a buffer of this thread's, unless `out` takes them as they are.
 fn read_direct(file: &std::fs::File, out: &mut [u8], offset: u64) -> std::io::Result<usize> {
-    /// Every disk's sectors are at most this; offsets, sizes and addresses
-    /// are multiples of it.
-    const SECTOR: usize = 4096;
     /// Read at a time.
     const MOST: usize = 1 << 20;
     let sector = SECTOR as u64;
@@ -604,15 +732,54 @@ fn poll_wait() -> u64 {
 /// Woken at each status entry written, while [`poll_wait`] is on.
 static WRITTEN: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
+/// How many polls wait on [`WRITTEN`] now. Zero means there is none to wake,
+/// so the lock and the notify are skipped: a poll that finds the entry still
+/// pending then sees the write itself, or is counted by the time the writer
+/// looks.
+static POLL_WAITERS: AtomicU32 = AtomicU32::new(0);
+
+/// Wakes the polls waiting on [`WRITTEN`], if any (an eventcount, Vyukov):
+/// the writer stores the entry (release) and then counts the waiters, a
+/// waiter counts itself and then reads the entry. The `SeqCst` fences pair
+/// the two so that they cannot both miss each other: either this load sees
+/// the waiter's count and wakes it, or the waiter's own read of the entry
+/// (ordered after its count) sees the write and does not wait. No wakeup is
+/// lost, and a process with no waiting poll pays neither the lock nor the
+/// notify.
 fn wake_pollers() {
+    std::sync::atomic::fence(Ordering::SeqCst);
+    if POLL_WAITERS.load(Ordering::SeqCst) == 0 {
+        return;
+    }
     // Taken first, so a poll between its check and its wait is not missed.
     drop(WRITTEN.0.lock());
     WRITTEN.1.notify_all();
 }
 
+/// A poll waiting on [`WRITTEN`] while alive: counted before it checks the
+/// entry, so [`wake_pollers`] never skips a wakeup it needs.
+struct Waiting(());
+
+impl Waiting {
+    fn new() -> Waiting {
+        POLL_WAITERS.fetch_add(1, Ordering::SeqCst);
+        std::sync::atomic::fence(Ordering::SeqCst);
+        Waiting(())
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        POLL_WAITERS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Waits up to `us` microseconds for entry `index` to be written; whether it was.
 fn wait_written(this: Array, index: u32, us: u64) -> bool {
     let until = std::time::Instant::now() + std::time::Duration::from_micros(us);
+    // Counted before the lock and the check, so a writer that stores the
+    // entry after this point loads a count that names us.
+    let _waiting = Waiting::new();
     let mut guard = WRITTEN.0.lock().unwrap_or_else(|e| e.into_inner());
     loop {
         if status_result(this, index) != E_PENDING {
@@ -636,11 +803,13 @@ static STATUS_VTABLE: Methods<5> = Methods([
 
 // Queues.
 
-/// A queue object: its lane in the scheduler, and its error event (0 if
-/// none could be made).
+/// A queue object: its lane in the scheduler, its error event (0 if
+/// none could be made), and the commands enqueued and not yet submitted,
+/// shared with its lane.
 struct Queue {
     id: u64,
     error_event: usize,
+    commands: Arc<Unsubmitted>,
 }
 
 impl Drop for Queue {
@@ -762,6 +931,12 @@ struct Lanes {
     clock: [u64; 3],
     now: u64,
     lane_now: [u64; 3],
+    /// Submitted reads waiting or running, over all queues, kept as commands
+    /// move between those states: [`Lanes::publish`] is O(1).
+    pending: usize,
+    /// Blocked in a full queue's wait or in [`close_lane`] right now. Zero
+    /// means there is none to wake, so a finished request skips the notify.
+    finished_waiters: usize,
     /// Since the last debug summary: requests, bytes written, time spent
     /// running them.
     done: (u64, u64, std::time::Duration),
@@ -773,14 +948,131 @@ struct Lanes {
     running_since: HashMap<(u64, u64), stuck::Started>,
 }
 
+/// A queue's commands enqueued and not yet submitted by the title, and the
+/// counts its capacity check reads, shared between the queue object (which
+/// pushes them) and the lane in the scheduler (which submits them).
+///
+/// **Lock order.** A command is enqueued or submitted from the title's threads
+/// while a scheduler runs others, so the two locks are never taken together:
+/// NEVER take `scheduler.lanes` while holding `commands`, and NEVER take
+/// `commands` while holding `scheduler.lanes`. Everything the capacity check
+/// needs outside `commands` is atomic ([`Unsubmitted::queued`],
+/// [`Unsubmitted::in_flight`], [`Unsubmitted::closed`]), so an enqueue that
+/// finds room takes no scheduler lock at all, a submit drains `commands` into
+/// a local vector and lets it go before it takes `scheduler.lanes`, and
+/// [`stuck`] clones the queues' handles under `scheduler.lanes` and reads
+/// their lists after it is dropped.
+struct Unsubmitted {
+    /// Enqueued and not submitted, in enqueue order.
+    commands: Mutex<Vec<Command>>,
+    /// `commands.len()`, for the capacity checks made under `scheduler.lanes`.
+    queued: AtomicUsize,
+    /// Submitted reads, status entries and reads running, which with `queued`
+    /// are the lane's count of entries. Kept incrementally as commands are
+    /// submitted, finish, are reported written, or are cleared by a close.
+    in_flight: AtomicUsize,
+    /// The queue's capacity, which never changes.
+    capacity: usize,
+    /// Set by [`close_lane`] before it clears anything: nothing more is
+    /// enqueued then.
+    closed: AtomicBool,
+}
+
+// SAFETY: as for `Lane`: the commands point into title memory and our own
+// objects, which stay valid until the title has seen them complete, and the
+// mutex serializes every access to the list.
+unsafe impl Send for Unsubmitted {}
+unsafe impl Sync for Unsubmitted {}
+
+impl Unsubmitted {
+    fn new(capacity: usize) -> Unsubmitted {
+        Unsubmitted {
+            commands: Mutex::new(Vec::new()),
+            queued: AtomicUsize::new(0),
+            in_flight: AtomicUsize::new(0),
+            capacity,
+            closed: AtomicBool::new(false),
+        }
+    }
+
+    /// The most entries this queue holds (one slot stays free of it).
+    fn room(&self) -> usize {
+        self.capacity.max(2)
+    }
+
+    /// The count at which the queue submits itself ([`half_submits`]).
+    fn half(&self) -> usize {
+        (self.capacity / 2).max(1)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Vec<Command>> {
+        self.commands.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Whether [`queue`] could hold a command, or why it could not.
+enum Room {
+    /// Pushed; `half` when the queue is now at the count that submits it
+    /// itself ([`half_submits`]), so the caller need not check again.
+    Open { half: bool },
+    /// The queue is full: the command comes back for the slow path.
+    Full(Command),
+    /// The queue was closed: the command is dropped (a status releases its
+    /// array, a read its file).
+    Closed,
+}
+
+/// Pushes `command` if the queue has room, without the scheduler's lock: the
+/// commands mutex serializes the enqueuers, so the check and the push are
+/// one. The slow path ([`queue`]) is for a full queue.
+fn try_enqueue(shared: &Unsubmitted, command: Command) -> Room {
+    let mut commands = shared.lock();
+    if shared.closed.load(Ordering::Acquire) {
+        return Room::Closed;
+    }
+    // One slot stays free, as the console's count of empty slots says.
+    if shared.in_flight.load(Ordering::Relaxed) + commands.len() + 1 >= shared.room() {
+        return Room::Full(command);
+    }
+    commands.push(command);
+    shared.queued.store(commands.len(), Ordering::Relaxed);
+    let half = commands.len() >= shared.half();
+    Room::Open { half }
+}
+
+/// Takes the commands enqueued and not submitted; the caller must not hold
+/// `scheduler.lanes` (see the lock order on [`Unsubmitted`]).
+///
+/// They are not counted again until [`Lanes::submit`] places them, so for the
+/// moment between the two a queue may take a command more than its capacity
+/// (the count only throttles enqueuers). That undercount is the safe
+/// direction: over-counting would make a full queue wait for a finish that
+/// only its own drained batch could bring.
+fn take_commands(shared: &Unsubmitted) -> Vec<Command> {
+    let mut commands = shared.lock();
+    let taken = std::mem::take(&mut *commands);
+    shared.queued.store(0, Ordering::Relaxed);
+    taken
+}
+
+/// Wakes the workers for the reads just submitted: none when there are none,
+/// one for one, all for more than one.
+fn wake_workers(scheduler: &Scheduler, reads: usize) {
+    match reads {
+        0 => {}
+        1 => scheduler.work.notify_one(),
+        _ => scheduler.work.notify_all(),
+    }
+}
+
 /// A queue's requests in the scheduler.
 struct Lane {
     class: usize,
     capacity: usize,
     /// Bytes started, for round robin among the lanes of a class.
     clock: u64,
-    /// Enqueued, not yet submitted.
-    unsubmitted: Vec<Command>,
+    /// Enqueued, not yet submitted; shared with the queue object.
+    unsubmitted: Arc<Unsubmitted>,
     /// Submitted, by sequence number: reads not started, status entries
     /// not written, reads running, and failures not yet reported.
     reads: VecDeque<(u64, Read)>,
@@ -835,6 +1127,8 @@ fn scheduler() -> Option<&'static Scheduler> {
                     clock: [0; 3],
                     now: 0,
                     lane_now: [0; 3],
+                    pending: 0,
+                    finished_waiters: 0,
                     done: Default::default(),
                     refused: 0,
                     bcpack: Default::default(),
@@ -847,16 +1141,23 @@ fn scheduler() -> Option<&'static Scheduler> {
         })
         .as_ref()?;
     STARTED.call_once(|| {
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let workers = workers();
+        let priority = priority();
         let started = (0..workers)
             .filter(|i| {
                 std::thread::Builder::new()
                     .name(format!("dstorage {i}"))
-                    .spawn(|| work(scheduler))
+                    .spawn(move || {
+                        // Set before any work: the worker takes the priority
+                        // the switch names for the whole of its life.
+                        // SAFETY: the calling thread's own pseudo-handle.
+                        unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+                        work(scheduler)
+                    })
                     .is_ok()
             })
             .count();
-        tracing::info!(workers = started, "dstorage: workers");
+        tracing::info!(workers = started, priority, "dstorage: workers started");
         stuck::watch(scheduler);
     });
     Some(scheduler)
@@ -995,21 +1296,13 @@ mod stuck {
                         say(age);
                     }
                 };
+                // The queues' unsubmitted lists are read after the scheduler's
+                // lock is let go: their lock is never taken while it is held
+                // (the lock order on `Unsubmitted`). Only their handles are
+                // cloned here.
+                let mut unsubmitted: Vec<(u64, usize, Arc<Unsubmitted>)> = Vec::new();
                 for (&id, lane) in &lanes.lanes {
-                    if let Some(first) = lane.unsubmitted.first() {
-                        let age = match first {
-                            Command::Read(read) => ms(read.note.enqueued),
-                            Command::Status(status) => stream_log::now().saturating_sub(status.enqueued),
-                        };
-                        let statuses = lane.unsubmitted.iter().filter(|c| matches!(c, Command::Status(_))).count();
-                        name((id, 0, Stage::Unsubmitted), age, &|age| {
-                            tracing::warn!(
-                                queue = id, ms = age, commands = lane.unsubmitted.len(),
-                                statuses, capacity = lane.capacity,
-                                "dstorage stuck: commands enqueued and not submitted"
-                            )
-                        });
-                    }
+                    unsubmitted.push((id, lane.capacity, Arc::clone(&lane.unsubmitted)));
                     if let Some(&(seq, ref read)) = lane.reads.front() {
                         name((id, seq, Stage::Unstarted), ms(read.note.submitted), &|age| {
                             tracing::warn!(
@@ -1045,6 +1338,26 @@ mod stuck {
                     });
                 }
                 drop(lanes);
+                // Unsubmitted lists: under their own lock now, with the
+                // scheduler's let go (the lock order on `Unsubmitted`).
+                for (id, capacity, shared) in &unsubmitted {
+                    let commands = shared.lock();
+                    if let Some(first) = commands.first() {
+                        let age = match first {
+                            Command::Read(read) => ms(read.note.enqueued),
+                            Command::Status(status) => stream_log::now().saturating_sub(status.enqueued),
+                        };
+                        let statuses = commands.iter().filter(|c| matches!(c, Command::Status(_))).count();
+                        let held = commands.len();
+                        name((*id, 0, Stage::Unsubmitted), age, &|age| {
+                            tracing::warn!(
+                                queue = *id, ms = age, commands = held,
+                                statuses, capacity = *capacity,
+                                "dstorage stuck: commands enqueued and not submitted"
+                            )
+                        });
+                    }
+                }
                 named.retain(|key, since| {
                     let still = seen.contains(key);
                     if !still {
@@ -1180,13 +1493,26 @@ fn work(scheduler: &'static Scheduler) {
         if std::mem::take(&mut lanes.starved) {
             scheduler.work.notify_all();
         }
-        scheduler.finished.notify_all();
+        // A full queue's enqueue or a `close` waits for a finish: woken only
+        // when there is one, not on every request done.
+        if lanes.finished_waiters > 0 {
+            scheduler.finished.notify_all();
+        }
     }
 }
 
 impl Lanes {
     /// Counts a finished request; every 5 s a debug line sums them up.
+    /// The queue for the overlay's debug page (F3): requests waiting or
+    /// running now, less `ending` (reads that ended but are still counted
+    /// as running), and `bytes` more written.
+    fn publish(&self, ending: usize, bytes: u64) {
+        let pending = self.pending.saturating_sub(ending);
+        redhex_gpu::rhi_stats::dstorage(pending as u64, bytes);
+    }
+
     fn count(&mut self, job: &Job, started: std::time::Instant) {
+        self.publish(1, u64::from(job.request.destination_size));
         let (requests, bytes, busy) = &mut self.done;
         *requests += 1;
         *bytes += u64::from(job.request.destination_size);
@@ -1289,8 +1615,11 @@ impl Lanes {
         let Job { lane: lane_id, seq, request, file, staging, .. } = job;
         self.running_since.remove(&(lane_id, seq));
         self.staged -= staging;
+        // The read is done: it counts as waiting or running no more.
+        self.pending = self.pending.saturating_sub(1);
         if let Some(lane) = self.lanes.get_mut(&lane_id) {
             lane.running.remove(&seq);
+            lane.unsubmitted.in_flight.fetch_sub(1, Ordering::Relaxed);
             if let Err(hr) = result {
                 lane.failures.insert(seq, hr);
                 // The record reads the request's file and name before the
@@ -1307,14 +1636,19 @@ impl Lanes {
         }
     }
 
-    /// Moves a queue's enqueued commands to the workers; `early` when the
-    /// title has not asked for it ([`queue`]).
-    fn submit(&mut self, id: u64, early: bool) {
-        let Some(class) = self.lanes.get(&id).map(|l| l.class) else {
-            return;
-        };
+    /// Moves a queue's commands, drained by the caller, to the workers;
+    /// `early` when the title has not asked for it ([`queue`]). Returns how
+    /// many of them were reads, which is how many workers to wake.
+    ///
+    /// `commands` comes from [`take_commands`] before the caller took this
+    /// lock (the lock order on [`Unsubmitted`]); a lane that has closed drops
+    /// them here, which releases their arrays and files.
+    fn submit(&mut self, id: u64, commands: Vec<Command>, early: bool) -> usize {
         // A class that had nothing waiting starts from now, not from the
-        // credit it left behind.
+        // credit it left behind (looked at before the lane is borrowed).
+        let Some(class) = self.lanes.get(&id).map(|l| l.class) else {
+            return 0; // gone (`close` removed it): nothing of the batch runs
+        };
         if !self
             .lanes
             .values()
@@ -1322,25 +1656,57 @@ impl Lanes {
         {
             self.clock[class] = self.clock[class].max(self.now);
         }
-        let Some(lane) = self.lanes.get_mut(&id) else {
-            return;
+        let Some(lane) = self.lanes.get_mut(&id).filter(|l| !l.closed) else {
+            return 0; // closed: nothing of the batch runs
         };
         if lane.reads.is_empty() {
             lane.clock = lane.clock.max(self.lane_now[class]);
         }
-        trace_batch(id, &lane.unsubmitted, early);
-        for command in std::mem::take(&mut lane.unsubmitted) {
+        trace_batch(id, &commands, early);
+        let held = commands.len();
+        let mut reads = 0;
+        for command in commands {
             let seq = self.next_seq;
             self.next_seq += 1;
             match command {
                 Command::Read(mut read) => {
                     read.note.submitted(&read.request, early);
                     lane.reads.push_back((seq, read));
+                    reads += 1;
                 }
                 Command::Status(status) => lane.statuses.push_back((seq, status)),
             }
         }
+        // The commands are the lane's submitted entries now (each gives its
+        // count back as it finishes, is reported written, or is cleared by a
+        // close). Only the reads show on the overlay as waiting or running.
+        lane.unsubmitted.in_flight.fetch_add(held, Ordering::Relaxed);
+        self.pending += reads;
         lane.flush();
+        self.publish(0, 0);
+        reads
+    }
+
+    /// Ends a queue's hold on what it had not started: nothing enqueued
+    /// runs, and the counts it held go back (the reads running are counted
+    /// until they finish, [`Lanes::finish`]).
+    ///
+    /// Returns the queue's commands, to be dropped after the scheduler's
+    /// lock is let go: dropping them takes the commands lock, which must
+    /// never be taken here (the lock order on [`Unsubmitted`]).
+    fn closed(&mut self, id: u64) -> Option<Arc<Unsubmitted>> {
+        let lane = self.lanes.get_mut(&id)?;
+        lane.closed = true;
+        // Nothing more is enqueued from here on.
+        lane.unsubmitted.closed.store(true, Ordering::Release);
+        let cleared = lane.reads.len();
+        lane.reads.clear(); // drops their files
+        lane.statuses.clear(); // releases their arrays (atomic counts, no lock)
+        // The reads running are the only entries left in flight; each gives
+        // its count back as it finishes.
+        lane.unsubmitted.in_flight.store(lane.running.len(), Ordering::Relaxed);
+        self.pending = self.pending.saturating_sub(cleared);
+        Some(Arc::clone(&lane.unsubmitted))
     }
 }
 
@@ -1350,7 +1716,7 @@ impl Lane {
             class: priority.clamp(-1, 1).wrapping_add(1) as usize,
             capacity: usize::from(capacity),
             clock: 0,
-            unsubmitted: Vec::new(),
+            unsubmitted: Arc::new(Unsubmitted::new(usize::from(capacity))),
             reads: VecDeque::new(),
             statuses: VecDeque::new(),
             running: BTreeSet::new(),
@@ -1376,11 +1742,6 @@ impl Lane {
         }
     }
 
-    /// Requests and status entries held, submitted or not.
-    fn entries(&self) -> usize {
-        self.unsubmitted.len() + self.reads.len() + self.statuses.len() + self.running.len()
-    }
-
     /// Writes the status entries whose earlier reads have all finished.
     fn flush(&mut self) {
         while let Some(&(seq, _)) = self.statuses.front() {
@@ -1391,6 +1752,7 @@ impl Lane {
             let Some((_, status)) = self.statuses.pop_front() else {
                 return;
             };
+            self.unsubmitted.in_flight.fetch_sub(1, Ordering::Relaxed);
             let later = self.failures.split_off(&seq);
             let first = std::mem::replace(&mut self.failures, later)
                 .into_values()
@@ -1424,26 +1786,40 @@ fn staging_bytes(request: &Request) -> u64 {
 
 /// Ends a queue: what was not started is dropped, and this waits for the
 /// reads already running (they write title memory).
+///
+/// Takes `scheduler.lanes` only, never the commands lock: the commands the
+/// queue still held are drained after the lock is let go (the lock order on
+/// [`Unsubmitted`]).
 fn close_lane(id: u64) {
     let Some(scheduler) = scheduler() else {
         return;
     };
     let mut lanes = scheduler.lock();
-    let Some(lane) = lanes.lanes.get_mut(&id) else {
+    let Some(shared) = lanes.closed(id) else {
         return;
     };
-    lane.closed = true;
-    lane.unsubmitted.clear();
-    lane.reads.clear();
-    lane.statuses.clear(); // releases their arrays
+    drop(lanes);
+    // Its commands are no longer the title's: the list is drained with the
+    // scheduler's lock let go (the lock order on `Unsubmitted`), and dropped
+    // here, where a status releases its array and a read its file.
+    let commands = take_commands(&shared);
+    drop(commands);
+    let mut lanes = scheduler.lock();
     while lanes.lanes.get(&id).is_some_and(|l| !l.running.is_empty()) {
+        lanes.finished_waiters += 1;
         lanes = scheduler
             .finished
             .wait(lanes)
             .unwrap_or_else(|e| e.into_inner());
+        lanes.finished_waiters -= 1;
     }
     lanes.lanes.remove(&id);
-    scheduler.finished.notify_all();
+    // Anything waiting for room or for the reads that ran on this queue
+    // re-checks and finds it gone (`finished_waiters` is exact under this
+    // lock: each waiter counts itself while holding it).
+    if lanes.finished_waiters > 0 {
+        scheduler.finished.notify_all();
+    }
 }
 
 /// A read request as the title builds it, 0x48 bytes.
@@ -1735,7 +2111,9 @@ extern "system" fn enqueue_status(this: QueueRef, array: Array, index: u32) {
     };
     entry.store(E_PENDING, Ordering::Release);
     add_ref_instance(array);
-    let enqueued = stream_log::now();
+    // Only the log and the stuck watch read it, and a syscall each status
+    // entry adds up: skipped when neither is on.
+    let enqueued = if stream_log::on() || stuck::on() { stream_log::now() } else { 0 };
     queue(this, Command::Status(Status { array, index, enqueued }));
 }
 
@@ -1758,47 +2136,120 @@ fn half_submits() -> bool {
 /// Adds a command to the queue; blocks while the queue is full. A queue
 /// that is full of commands nobody submitted submits itself, since nothing
 /// else could make room.
+///
+/// The hot path takes only the commands lock ([`try_enqueue`]); this, the
+/// slow path, takes `scheduler.lanes` only when the queue was full (the lock
+/// order on [`Unsubmitted`]: the commands lock and `scheduler.lanes` are
+/// never held together).
 fn queue(this: QueueRef, command: Command) {
     // SAFETY: a queue we created and the title still holds.
-    let id = unsafe { &*this }.state.id;
-    let Some(scheduler) = scheduler() else {
-        return;
-    };
-    let mut lanes = scheduler.lock();
-    let full = stuck::on().then(std::time::Instant::now);
-    loop {
-        let Some(lane) = lanes.lanes.get(&id).filter(|l| !l.closed) else {
-            return; // closed: dropped (a status releases its array)
-        };
-        // One slot stays free, as the console's count of empty slots says.
-        if lane.entries() + 1 < lane.capacity.max(2) {
-            break;
+    let queue = &unsafe { &*this }.state;
+    let id = queue.id;
+    let shared = &queue.commands;
+    let half = match try_enqueue(shared, command) {
+        Room::Open { half } => half,
+        Room::Closed => return,
+        Room::Full(command) => {
+            let Some(scheduler) = scheduler() else {
+                return;
+            };
+            let full = stuck::on().then(std::time::Instant::now);
+            let room = wait_for_room(scheduler, id, shared, command);
+            if let Some(ms) =
+                full.map(|t| t.elapsed().as_millis() as u64).filter(|&ms| ms >= stuck::limit())
+            {
+                tracing::warn!(queue = id, ms, "dstorage stuck: an enqueue waited for room in a full queue");
+            }
+            let Some(half) = room else {
+                return; // closed: dropped (a status releases its array)
+            };
+            half
         }
-        if !lane.unsubmitted.is_empty() && lane.reads.is_empty() && lane.running.is_empty() {
-            tracing::warn!(
-                queue = id,
-                commands = lane.unsubmitted.len(),
-                "dstorage: a queue full of commands that are not submitted submits itself"
-            );
-            lanes.submit(id, true);
-            scheduler.work.notify_all();
+    };
+    // `half_submits`: the title's own batches are mapped and their page lists
+    // filled in after it enqueues them all (see [`half_submits`]), so a queue
+    // half full runs what it has on the lists it holds now.
+    if half && half_submits() {
+        let Some(scheduler) = scheduler() else {
+            return;
+        };
+        // Drained before the scheduler's lock is taken, never while it is
+        // held (the lock order on [`Unsubmitted`]).
+        let commands = take_commands(shared);
+        if !commands.is_empty() {
+            let mut lanes = scheduler.lock();
+            let reads = lanes.submit(id, commands, true);
+            drop(lanes);
+            wake_workers(scheduler, reads);
+        }
+    }
+}
+
+/// The slow path of [`queue`]: waits for the queue to have room, submitting
+/// itself when nothing but its own unsubmitted commands fill it (they are
+/// what could free one). `Some(half)`: the command is enqueued, and the queue
+/// is now at the count that submits it itself; `None`: the queue closed.
+///
+/// Neither lock is held while the other is taken (the lock order on
+/// [`Unsubmitted`]), and the decision to wait is made under the same lock as
+/// the wait: a finish cannot slip between the two and its notify be lost.
+fn wait_for_room(
+    scheduler: &'static Scheduler,
+    id: u64,
+    shared: &Unsubmitted,
+    mut command: Command,
+) -> Option<bool> {
+    loop {
+        let drain = {
+            let mut lanes = scheduler.lock();
+            let Some(lane) = lanes.lanes.get(&id).filter(|l| !l.closed) else {
+                return None; // closed: dropped (a status releases its array)
+            };
+            // Read without the commands lock: `queued` is the list's length
+            // and `in_flight` its submitted entries.
+            let queued = lane.unsubmitted.queued.load(Ordering::Relaxed);
+            let in_flight = lane.unsubmitted.in_flight.load(Ordering::Relaxed);
+            // The console's one free slot, as the fast path checks it.
+            let has_room = in_flight + queued + 1 < lane.capacity.max(2);
+            if !has_room {
+                if queued > 0 && lane.reads.is_empty() && lane.running.is_empty() {
+                    true // only its own unsubmitted commands: it submits them
+                } else {
+                    lanes.finished_waiters += 1;
+                    lanes = scheduler
+                        .finished
+                        .wait(lanes)
+                        .unwrap_or_else(|e| e.into_inner());
+                    lanes.finished_waiters -= 1;
+                    continue;
+                }
+            } else {
+                false
+            }
+        };
+        if drain {
+            // Drained before the scheduler's lock is taken next, never while
+            // it is held (the lock order on [`Unsubmitted`]).
+            let commands = take_commands(shared);
+            if !commands.is_empty() {
+                tracing::warn!(
+                    queue = id,
+                    commands = commands.len(),
+                    "dstorage: a queue full of commands that are not submitted submits itself"
+                );
+                let mut lanes = scheduler.lock();
+                let reads = lanes.submit(id, commands, true);
+                drop(lanes);
+                wake_workers(scheduler, reads);
+            }
             continue;
         }
-        lanes = scheduler
-            .finished
-            .wait(lanes)
-            .unwrap_or_else(|e| e.into_inner());
-    }
-    if let Some(ms) = full.map(|t| t.elapsed().as_millis() as u64).filter(|&ms| ms >= stuck::limit()) {
-        tracing::warn!(queue = id, ms, "dstorage stuck: an enqueue waited for room in a full queue");
-    }
-    let Some(lane) = lanes.lanes.get_mut(&id) else {
-        return;
-    };
-    lane.unsubmitted.push(command);
-    if half_submits() && lane.unsubmitted.len() >= (lane.capacity / 2).max(1) {
-        lanes.submit(id, true);
-        scheduler.work.notify_all();
+        // Room, as of the check above: the fast path first.
+        match try_enqueue(shared, command) {
+            Room::Open { half } => return Some(half),
+            Room::Closed => return None,
+            Room::Full(returned) => command = returned,
+        }
     }
 }
 
@@ -1808,15 +2259,19 @@ fn queue(this: QueueRef, command: Command) {
 extern "system" fn submit(this: QueueRef) {
     let _called = redhex_gpu::timeline::span("the title's DirectStorage Submit");
     // SAFETY: as above.
-    let id = unsafe { &*this }.state.id;
+    let queue = &unsafe { &*this }.state;
+    let id = queue.id;
+    // Drained before the scheduler's lock is taken, never while it is held
+    // (the lock order on `Unsubmitted`).
+    let commands = take_commands(&queue.commands);
     let Some(scheduler) = scheduler() else {
         return;
     };
     let mut lanes = scheduler.lock();
-    let pending = lanes.lanes.get(&id).map_or(0, |l| l.unsubmitted.len());
-    tracing::debug!(commands = pending, "dstorage: submit");
-    lanes.submit(id, false);
-    scheduler.work.notify_all();
+    tracing::debug!(commands = commands.len(), "dstorage: submit");
+    let reads = lanes.submit(id, commands, false);
+    drop(lanes);
+    wake_workers(scheduler, reads);
 }
 
 /// Ends the queue whatever its reference count: what was not started never
@@ -1867,7 +2322,7 @@ fn execute(request: &Request, landed: impl FnOnce()) -> Result<(), HRESULT> {
     landed();
     // The console's order: zlib first, then BCPack.
     let source = if bc != 0 && options & ZLIB != 0 {
-        let mut packed = Scratch::zeroed(request.intermediate_size as usize);
+        let mut packed = Scratch::dirty(request.intermediate_size as usize);
         let n = inflate(&source, &mut packed).map_err(|hr| fail(hr, "zlib"))?;
         packed.truncate(n);
         // The compressed bytes aren't needed past here: not held while BCPack unpacks.
@@ -1987,9 +2442,99 @@ fn read_source(request: &Request) -> Result<Held, HRESULT> {
         let bytes = unsafe { std::slice::from_raw_parts(request.source.cast(), size) };
         return Ok(Held::Borrowed(bytes));
     }
-    let mut bytes = Scratch::zeroed(size);
+    if let Some(file) = source_file(request).and_then(|files| files.direct_handle()) {
+        // Past the file cache: the bytes are read as the whole sectors around
+        // them, straight into a spare buffer of ours (4 KiB-aligned, since
+        // the read needs it and the sector's start is), then named. No copy.
+        if let Some(scratch) = read_direct_source(file, request.offset, size)? {
+            return Ok(Held::Scratch(scratch));
+        }
+    }
+    let mut bytes = Scratch::dirty(size);
     read_into(request, &mut bytes)?;
     Ok(Held::Scratch(bytes))
+}
+
+/// The request's file, if it names one.
+fn source_file(request: &Request) -> Option<&'static Files> {
+    if request.source.is_null() || request.options & MEMORY_SOURCE != 0 {
+        return None;
+    }
+    // SAFETY: a file object we created; the title keeps it open (the request
+    // holds a reference on it until its worker is done).
+    Some(&unsafe { &*request.source.cast::<Instance<File>>() }.state.files)
+}
+
+/// Reads `size` bytes at `offset` of `file`, past the file cache, into a
+/// buffer of ours whose start is 4 KiB-aligned, and returns it named to just
+/// those bytes; `None` only when no such buffer could be had, so the caller
+/// reads as it otherwise would. A file that ends before the request does
+/// fails as [`read_into`] does (`END_OF_FILE`).
+///
+/// `FILE_FLAG_NO_BUFFERING` reads need offsets, sizes and addresses that are
+/// multiples of the disk's sector (as [`SECTOR`] covers): what is read is the
+/// whole sectors around the request's bytes, and the request's own bytes are
+/// a sub-slice of what was read ([`Scratch`]'s `start`/`len`). No copy, and
+/// no 1 MiB cap as [`read_direct`] has.
+fn read_direct_source(
+    file: &std::fs::File,
+    offset: u64,
+    size: usize,
+) -> Result<Option<Scratch>, HRESULT> {
+    if size == 0 {
+        return Ok(None);
+    }
+    let before = (offset % SECTOR as u64) as usize;
+    // One more sector, so an aligned start is always inside the buffer.
+    let aligned_len = (before + size).next_multiple_of(SECTOR);
+    let mut scratch = Scratch::dirty(aligned_len + SECTOR);
+    let pad = scratch.bytes.as_ptr().align_offset(SECTOR);
+    if pad + aligned_len > scratch.bytes.len() {
+        return Ok(None); // cannot happen (`pad < SECTOR`), but never read out of it
+    }
+    let started = std::time::Instant::now();
+    let (mut done, mut tries) = (0, 0);
+    let end = before + size;
+    let result = loop {
+        if done >= end {
+            break Ok(());
+        }
+        let at = offset - before as u64 + done as u64;
+        let want = aligned_len - done;
+        let error = match read_overlapped(file, &mut scratch.bytes[pad + done..pad + aligned_len], at) {
+            Ok(0) => break Err(END_OF_FILE),
+            Ok(n) => {
+                done += n;
+                // An unbuffered read completes whole unless the file ends:
+                // a short one is the end, and reading on from a size that is
+                // not the sector's would be refused anyway.
+                if done < end && n < want {
+                    break Err(END_OF_FILE);
+                }
+                continue;
+            }
+            Err(error) => error,
+        };
+        // As [`read_into`]: the host can refuse a read for a moment.
+        tracing::warn!(
+            %error,
+            offset,
+            size,
+            done,
+            tries,
+            "dstorage: a direct read of the file failed"
+        );
+        if tries == READ_RETRIES {
+            break Err(from_win32(&error));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1 << tries));
+        tries += 1;
+    };
+    READING.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    result?;
+    scratch.start = pad + before;
+    scratch.len = size;
+    Ok(Some(scratch))
 }
 
 /// A request's source bytes: the title's own memory, or a buffer.
@@ -2014,8 +2559,19 @@ impl std::ops::Deref for Held {
 /// bursts of the same sizes. Per thread, at most `SPARE_COUNT` buffers of at
 /// most `SPARE_MAX` bytes; larger reads allocate as before and keep nothing
 /// (the budget is below).
+///
+/// `bytes` is the whole buffer as the spare ones keep it: initialized and
+/// zeroed up to its length, which is the high-water mark of what the requests
+/// that had it asked for. A request uses `bytes[start..start + len]` of it
+/// ([`Scratch::zeroed`], [`Scratch::dirty`]), so a buffer taken again need
+/// not be zeroed or cut short; only a request that asks for more than
+/// `bytes.len()` extends it.
 struct Scratch {
     bytes: Vec<u8>,
+    /// Where the request's bytes start in `bytes`.
+    start: usize,
+    /// How many they are.
+    len: usize,
     keep: bool,
 }
 
@@ -2093,51 +2649,88 @@ fn buffers_on() -> bool {
 }
 
 impl Scratch {
-    /// `len` zero bytes.
+    /// `len` zero bytes. Every request that overwrites all the bytes it uses
+    /// takes [`Scratch::dirty`] instead and zeroes nothing, so no non-test
+    /// caller needs this; it stays for the tests (and any caller that does
+    /// want zeroed bytes) as the plain, zeroing way to ask for a buffer.
+    #[allow(dead_code)]
     fn zeroed(len: usize) -> Scratch {
+        let mut scratch = Scratch::with_room(len);
+        // Extended only if needed (new bytes are zero already); what an
+        // earlier request wrote is zeroed.
+        let had = scratch.bytes.len().min(len);
+        if scratch.bytes.len() < len {
+            scratch.bytes.resize(len, 0);
+        }
+        scratch.bytes[..had].fill(0);
+        (scratch.start, scratch.len) = (0, len);
+        scratch
+    }
+
+    /// `len` bytes to be overwritten whole before they are read, so a spare
+    /// buffer taken need not be zeroed again; only the never-initialized tail
+    /// of one shorter than `len` is extended.
+    fn dirty(len: usize) -> Scratch {
+        let mut scratch = Scratch::with_room(len);
+        // Extended only when it is too short: the tail was never written, so
+        // no byte the request reads is left uninitialized.
+        if scratch.bytes.len() < len {
+            scratch.bytes.resize(len, 0);
+        }
+        (scratch.start, scratch.len) = (0, len);
+        scratch
+    }
+
+    /// A buffer with room for at least `len` bytes, holding none yet: a spare
+    /// one kept (and no longer counted as kept), or a new one that asks for
+    /// the next larger request's room too. Its `bytes` stays as it is, so a
+    /// request only extends or zeroes what it needs.
+    fn with_room(len: usize) -> Scratch {
         if !buffers_on() || len > SPARE_MAX {
-            return Scratch { bytes: vec![0; len], keep: false };
+            // Neither kept nor reused: the request's own buffer, extended to
+            // its `len` by the caller.
+            return Scratch { bytes: Vec::new(), start: 0, len: 0, keep: false };
         }
         let spare = SPARE.with_borrow_mut(|spare| {
             let spare = &mut spare.0;
             let best = (0..spare.len()).filter(|&i| spare[i].capacity() >= len).min_by_key(|&i| spare[i].capacity());
             best.map(|i| spare.swap_remove(i))
         });
-        if let Some(bytes) = &spare {
-            scratch_left(&KEPT, bytes.capacity() as u64);
-        }
-        let mut bytes = if let Some(mut bytes) = spare {
-            bytes.clear();
-            bytes
-        } else {
+        let bytes = match spare {
+            Some(bytes) => {
+                scratch_left(&KEPT, bytes.capacity() as u64);
+                bytes
+            }
             // Room for the next larger request too.
-            Vec::with_capacity(len.next_power_of_two().clamp(64 << 10, SPARE_MAX))
+            None => Vec::with_capacity(len.next_power_of_two().clamp(64 << 10, SPARE_MAX)),
         };
-        bytes.resize(len, 0);
-        Scratch { bytes, keep: true }
+        Scratch { bytes, start: 0, len: 0, keep: true }
     }
 
     fn truncate(&mut self, len: usize) {
-        self.bytes.truncate(len);
+        self.len = self.len.min(len);
     }
 }
 
 impl std::ops::Deref for Scratch {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
-        &self.bytes
+        &self.bytes[self.start..self.start + self.len]
     }
 }
 
 impl std::ops::DerefMut for Scratch {
     fn deref_mut(&mut self) -> &mut [u8] {
-        &mut self.bytes
+        &mut self.bytes[self.start..self.start + self.len]
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
         if self.keep {
+            // Returned whole, as its length is the initialized high-water
+            // mark (`bytes.clear()` would forget it): the next request that
+            // takes it zips through the bytes it overwrites anyway.
             let bytes = std::mem::take(&mut self.bytes);
             // A thread that is ending has nowhere to keep it: dropped.
             let _ = SPARE.try_with(|spare| {
@@ -2247,15 +2840,32 @@ fn into_destination(
     }
     let offset = (request.page_offset & 0xffff) as usize;
     let list = request.destination.cast();
-    let mut pages = page_list(list, offset, len);
+    // Consecutive pages of one allocation (how titles usually hand them out)
+    // are written in place through one view: look them up once here and tell
+    // of the write through the same window (`PageWindow::notify_written`),
+    // rather than looking them up once more for the notice. One page-table
+    // lock in all, and no allocation.
+    let inline = PageList::stack(list, offset, len);
+    let mut window = super::xmem::page_window(&inline, offset, len);
+    let mut pages = if window.is_some() {
+        inline
+    } else {
+        // Unknown pages, several runs, or a host failure: wait for the title's
+        // list a while (`page_list`), then write through a buffer.
+        PageList::Heap(page_list(list, offset, len))
+    };
     // The title sees its destination through the pages its list names: if
     // it names others by the time the data is written, they get it as well.
     // (Said aloud: by the title's protocol a submitted request's list stays
-    // as it is.)
+    // as it is.) The list is read in place first (`list_matches`): a list
+    // that did not change, almost always, allocates nothing.
     for _ in 0..3 {
-        into_pages(&pages, offset, len, &mut fill)?;
-        let now = read_list(list, offset, len);
-        if now == pages || !super::xmem::pages_known(&now, offset, len) {
+        into_pages(&pages, offset, len, window.take(), &mut fill)?;
+        if list_matches(list, &pages) {
+            break;
+        }
+        let now = PageList::stack(list, offset, len);
+        if !super::xmem::pages_known(&now, offset, len) {
             break;
         }
         tracing::warn!(
@@ -2271,21 +2881,82 @@ fn into_destination(
     Ok(())
 }
 
+/// A destination's page numbers, of which there are a few: the stack holds
+/// up to [`INLINE`] of them ([`PageList::Inline`]); a longer list is on the
+/// heap, as [`read_list`] gives it. DirectStorage writes from 24 workers,
+/// and the common list is one allocation's worth of pages, so it makes no
+/// allocation at all: the enum is as large as its stack list on purpose,
+/// and one of these lives on a worker's stack for a request at a time.
+#[allow(clippy::large_enum_variant)]
+enum PageList {
+    /// Up to [`INLINE`] pages in place, and how many.
+    Inline([usize; INLINE], usize),
+    Heap(Vec<usize>),
+}
+
+/// Pages a [`PageList`] holds in place: 64 of 64 KiB is 4 MiB, which most
+/// requests fit in.
+const INLINE: usize = 64;
+
+impl PageList {
+    /// The pages `list` holds now, in place when it holds no more than
+    /// [`INLINE`] of them.
+    fn stack(list: *const usize, offset: usize, len: usize) -> PageList {
+        let n = (offset + len).div_ceil(PAGE);
+        if n > INLINE {
+            return PageList::Heap(read_list(list, offset, len));
+        }
+        let mut pages = [0usize; INLINE];
+        for (i, page) in pages[..n].iter_mut().enumerate() {
+            // SAFETY: the title passes a page number per 64 KiB of
+            // destination, which holds at least `len` bytes from `offset`;
+            // it may be writing them.
+            *page = unsafe { list.add(i).read_volatile() };
+        }
+        PageList::Inline(pages, n)
+    }
+}
+
+impl std::ops::Deref for PageList {
+    type Target = [usize];
+    fn deref(&self) -> &[usize] {
+        match self {
+            PageList::Inline(pages, n) => &pages[..*n],
+            PageList::Heap(pages) => pages,
+        }
+    }
+}
+
+/// Whether `list` still holds `pages`, the numbers the write went to, read
+/// in place as [`read_list`] does. No second list is made to find out: the
+/// common list did not change.
+fn list_matches(list: *const usize, pages: &[usize]) -> bool {
+    pages.iter().enumerate().all(|(i, page_wanted)| {
+        // SAFETY: as in `PageList::stack`; the title may be writing it.
+        let page = unsafe { list.add(i).read_volatile() };
+        page == *page_wanted
+    })
+}
+
 /// Runs `fill` on `len` bytes of `pages`, from `offset` into the first.
 fn into_pages(
     pages: &[usize],
     offset: usize,
     len: usize,
+    window: Option<super::xmem::PageWindow>,
     mut fill: impl FnMut(&mut [u8]) -> Result<usize, HRESULT>,
 ) -> Result<(), HRESULT> {
     // Consecutive pages of one allocation (the usual case): written in
-    // place through one view.
-    if let Some(mut window) = super::xmem::page_window(pages, offset, len) {
+    // place through one view, whose lookup (when the caller has not one
+    // already) comes first.
+    if let Some(mut window) = window.or_else(|| super::xmem::page_window(pages, offset, len)) {
         let filled = fill(window.bytes()).map(drop);
-        super::xmem::pages_written(pages, offset, len);
+        // Where the title sees the pages, from the run the window was made
+        // on: no page table again (`notify_written`).
+        window.notify_written(offset, len);
         return filled;
     }
-    let mut data = Scratch::zeroed(len);
+    let mut data = Scratch::dirty(len);
     let n = fill(&mut data)?;
     // A page the title has just made, or a view the host refuses for a moment (commit
     // or address space short while a load maps many at once), can come right a little
@@ -2559,6 +3230,13 @@ mod tests {
 
     fn pattern(n: usize) -> Vec<u8> {
         (0..n).map(|i| (i * 7 + i / 251) as u8).collect()
+    }
+
+    /// Held by the tests that read or hold [`POLL_WAITERS`] while they run,
+    /// so the others' polls do not raise it in between.
+    fn poll_tests_alone() -> MutexGuard<'static, ()> {
+        static ALONE: Mutex<()> = Mutex::new(());
+        ALONE.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     #[test]
@@ -3036,6 +3714,8 @@ mod tests {
             clock: [0; 3],
             now: 0,
             lane_now: [0; 3],
+            pending: 0,
+            finished_waiters: 0,
             done: Default::default(),
             refused: 0,
             bcpack: Default::default(),
@@ -3044,13 +3724,165 @@ mod tests {
         }
     }
 
+    /// The worker floor: a quarter of the processors, 2 at least and 8 at
+    /// most (SandBar `6e848a4d`: 4 on a 16-thread Ryzen 7 9800X3D).
+    #[test]
+    fn shared_workers_are_a_quarter_of_the_processors_within_bounds() {
+        assert_eq!(shared_workers(16), 4);
+        assert_eq!(shared_workers(12), 3);
+        assert_eq!(shared_workers(4), 2);
+        assert_eq!(shared_workers(1), 2);
+        assert_eq!(shared_workers(64), 8);
+    }
+
+    /// The workers switch: `auto` is [`shared_workers`], a positive number is
+    /// itself clamped to 1..=64, and unset (or not a positive number) is one
+    /// per processor, the baseline.
+    #[test]
+    fn the_workers_switch_is_auto_a_count_or_every_processor() {
+        assert_eq!(workers_from(None, 16), 16, "unset: one per processor");
+        assert_eq!(workers_from(Some("auto"), 16), 4);
+        assert_eq!(workers_from(Some(" auto "), 12), 3, "trimmed");
+        assert_eq!(workers_from(Some("4"), 16), 4);
+        assert_eq!(workers_from(Some("1"), 16), 1);
+        assert_eq!(workers_from(Some("64"), 16), 64);
+        assert_eq!(workers_from(Some("65"), 16), 64, "clamped");
+        assert_eq!(workers_from(Some("100000"), 16), 64, "clamped");
+        assert_eq!(workers_from(Some("0"), 16), 16, "not positive: baseline");
+        assert_eq!(workers_from(Some("-4"), 16), 16, "not positive: baseline");
+        assert_eq!(workers_from(Some("many"), 16), 16, "not a number: baseline");
+        assert_eq!(workers_from(Some(""), 16), 16, "empty: baseline");
+    }
+
+    /// The priority switch: unset is normal (0), and anything else is clamped
+    /// to -2..=2, the Win32 thread priorities around normal.
+    #[test]
+    fn the_priority_switch_is_clamped_around_normal() {
+        assert_eq!(priority_from(None), 0, "unset: normal");
+        assert_eq!(priority_from(Some("2")), 2, "highest");
+        assert_eq!(priority_from(Some("-2")), -2, "below normal");
+        assert_eq!(priority_from(Some("0")), 0);
+        assert_eq!(priority_from(Some(" -1 ")), -1, "trimmed");
+        assert_eq!(priority_from(Some("7")), 2, "clamped");
+        assert_eq!(priority_from(Some("-15")), -2, "clamped");
+        assert_eq!(priority_from(Some("high")), 0, "not a number: normal");
+        assert_eq!(priority_from(Some("")), 0);
+    }
+
+    /// `pending` is kept as commands are submitted, finish and are cleared by
+    /// a close: `publish` reads it instead of walking every lane.
+    #[test]
+    fn pending_is_counted_as_reads_move_through_their_stages() {
+        let mut l = lanes(STAGING);
+        l.lanes.insert(0, Lane::new(0, 64));
+        l.lanes.insert(1, Lane::new(1, 64));
+        assert_eq!(l.pending, 0);
+        read(&mut l, 0, 0, 16);
+        read(&mut l, 0, 0, 16);
+        read(&mut l, 1, 0, 16);
+        assert_eq!(l.pending, 0, "none submitted yet");
+        assert_eq!(submitted(&mut l, 0), 2, "two reads");
+        assert_eq!(submitted(&mut l, 1), 1);
+        assert_eq!(l.pending, 3, "+added_reads on submit");
+        let first = l.start().unwrap();
+        let second = l.start().unwrap();
+        assert_eq!(l.pending, 3, "starting is not finishing");
+        l.finish(first, Ok(()));
+        assert_eq!(l.pending, 2, "-1 on finish");
+        l.finish(second, Ok(()));
+        assert_eq!(l.pending, 1);
+        // A close clears what was not started; the running read still counts
+        // until it finishes.
+        let running = l.start().unwrap();
+        read(&mut l, 0, 0, 16);
+        submitted(&mut l, 0);
+        assert_eq!(l.pending, 2);
+        let shared = l.closed(0).expect("a lane");
+        assert_eq!(l.pending, 1, "-cleared_reads on close");
+        let command = Command::Read(Read {
+            request: request(0, std::ptr::null_mut(), 0, std::ptr::null(), 0, 0),
+            note: Note::default(),
+            file: HeldFile(None),
+        });
+        assert!(
+            matches!(try_enqueue(&shared, command), Room::Closed),
+            "nothing is enqueued on a closed queue"
+        );
+        l.finish(running, Ok(()));
+        assert_eq!(l.pending, 0, "the last read running is counted out");
+    }
+
+    /// A finished request wakes a full queue's waiters only when there is one:
+    /// the count is raised around the wait and let go after it.
+    #[test]
+    fn finished_waiters_are_counted_around_the_wait() {
+        let mut l = lanes(STAGING);
+        assert_eq!(l.finished_waiters, 0, "nothing waits");
+        l.finished_waiters += 1;
+        assert_eq!(l.finished_waiters, 1, "a wait counts itself");
+        l.finished_waiters -= 1;
+        assert_eq!(l.finished_waiters, 0, "and is let go");
+    }
+
+    /// A full queue's enqueue blocks until a read of its queue finishes, and
+    /// the finish wakes it only because the wait counted itself
+    /// (`finished_waiters`): a skipped notify would leave it waiting for good.
+    #[test]
+    fn an_enqueue_in_a_full_queue_is_woken_by_a_finish() {
+        let create: extern "system" fn(*mut c_void, *const QueueDesc, *const Guid, Out) -> HRESULT =
+            call(factory(), 0x50);
+        // Four entries: three unsubmitted commands fill it to within one.
+        let desc = QueueDesc {
+            source_type: 1,
+            capacity: 4,
+            priority: 0,
+            name: c"full".as_ptr(),
+            unknown: 1,
+        };
+        let mut queue = std::ptr::null_mut();
+        assert_eq!(create(factory(), &desc, std::ptr::null_mut(), &mut queue), S_OK);
+        let (queue, array) = (queue, status_array(1));
+        let plain = pattern(16);
+        let mut outs = [[0u8; 16]; 4];
+        let make = |out: &mut [u8; 16]| {
+            request(MEMORY_SOURCE, out.as_mut_ptr().cast(), 16, plain.as_ptr().cast(), 0, 16)
+        };
+        // The first three fit; the fourth finds the queue full of commands
+        // nobody submitted, so the queue submits itself and the fourth waits
+        // for one of those reads to finish, then enqueues.
+        let start = Instant::now();
+        for out in &mut outs {
+            enqueue(queue, &make(out));
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "woken by a finish");
+        enqueue_status(queue, array, 0);
+        void(queue, 0x30);
+        assert_eq!(wait(array, 0), S_OK);
+        for out in &outs {
+            assert_eq!(&out[..], &plain[..]);
+        }
+        void(queue, 0x40);
+    }
+
     fn read(lanes: &mut Lanes, id: u64, options: u64, size: u32) {
         let mut r = request(options, std::ptr::null_mut(), 0, std::ptr::null(), 0, 0);
         (r.destination_size, r.source_size) = (size, size);
-        let lane = lanes.lanes.get_mut(&id).unwrap();
-        let note = Note::default();
         let file = HeldFile::capture(&r);
-        lane.unsubmitted.push(Command::Read(Read { request: r, note, file }));
+        push(lanes, id, Command::Read(Read { request: r, note: Note::default(), file }));
+    }
+
+    /// Enqueues a command on a lane, as `try_enqueue` does (without the
+    /// capacity check: the tests' lanes are large).
+    fn push(lanes: &mut Lanes, id: u64, command: Command) {
+        let shared = Arc::clone(&lanes.lanes.get(&id).unwrap().unsubmitted);
+        assert!(matches!(try_enqueue(&shared, command), Room::Open { .. }));
+    }
+
+    /// Submits a lane's enqueued commands as the title's submit does.
+    fn submitted(lanes: &mut Lanes, id: u64) -> usize {
+        let shared = Arc::clone(&lanes.lanes.get(&id).unwrap().unsubmitted);
+        let commands = take_commands(&shared);
+        lanes.submit(id, commands, false)
     }
 
     #[test]
@@ -3064,7 +3896,9 @@ mod tests {
                 read(&mut l, id, 0, 4096);
             }
         }
-        (0..3).for_each(|id| l.submit(id, false));
+        (0..3).for_each(|id| {
+            submitted(&mut l, id);
+        });
         let mut started = [0u32; 3];
         for _ in 0..330 {
             let job = l.start().unwrap();
@@ -3084,7 +3918,7 @@ mod tests {
         read(&mut l, 0, ZLIB, 60);
         read(&mut l, 0, ZLIB, 60);
         read(&mut l, 0, 0, 1000); // raw: straight to its destination
-        l.submit(0, false);
+        submitted(&mut l, 0);
         let first = l.start().unwrap();
         assert!(l.start().is_none(), "60 + 60 > 100");
         l.finish(first, Ok(()));
@@ -3093,7 +3927,7 @@ mod tests {
         assert_eq!((second.staging, raw.staging), (60, 0));
         // Alone, a request larger than the buffer still runs.
         read(&mut l, 0, ZLIB, 500);
-        l.submit(0, false);
+        submitted(&mut l, 0);
         assert!(l.start().is_none());
         l.finish(second, Ok(()));
         assert!(l.start().is_some());
@@ -3101,6 +3935,7 @@ mod tests {
 
     #[test]
     fn a_poll_sees_an_entry_written_while_it_waits() {
+        let _alone = poll_tests_alone();
         let array = status_array(1).cast::<Instance<StatusArray>>();
         // SAFETY: an array we created.
         let entry = || &unsafe { &*array }.state.entries[0];
@@ -3128,8 +3963,8 @@ mod tests {
             read(&mut l, 0, ZLIB, 50);
             read(&mut l, 0, ZLIB, 80);
             read(&mut l, 1, ZLIB, 30);
-            l.submit(0, false);
-            l.submit(1, false);
+            submitted(&mut l, 0);
+            submitted(&mut l, 1);
             let first = l.start().unwrap();
             assert_eq!((first.lane, l.staged), (0, 50));
             // Lane 0 has started more bytes, but lane 1's clock is
@@ -3160,14 +3995,14 @@ mod tests {
         };
         read(&mut l, 0, 0, 16);
         read(&mut l, 0, 0, 16);
-        l.lanes.get_mut(&0).unwrap().unsubmitted.push(status(0));
+        push(&mut l, 0, status(0));
         read(&mut l, 0, 0, 16);
-        l.lanes.get_mut(&0).unwrap().unsubmitted.push(status(1));
+        push(&mut l, 0, status(1));
         // SAFETY: an array we created.
         for entry in unsafe { &(*array).state.entries }.iter() {
             entry.store(E_PENDING, Ordering::Release);
         }
-        l.submit(0, false);
+        submitted(&mut l, 0);
         let jobs: Vec<Job> = (0..3).map(|_| l.start().unwrap()).collect();
         // The last read and the first finish; the second then fails.
         l.finish(jobs[2].clone(), Ok(()));
@@ -3303,6 +4138,44 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(result(array, 0), E_PENDING);
         assert_eq!(out, [0; 16]);
+    }
+
+    #[test]
+    fn page_lists_hold_the_common_ones_in_place() {
+        // Up to `INLINE` pages: on the stack, no allocation; longer ones on
+        // the heap. Both deref to the numbers the list holds.
+        let mut list = [0usize; INLINE];
+        for (i, page) in list.iter_mut().enumerate() {
+            *page = 0x1000 + i;
+        }
+        let inline = PageList::stack(list.as_ptr(), 0, INLINE * PAGE);
+        assert!(matches!(inline, PageList::Inline(..)), "in place");
+        assert_eq!(&inline[..], &list[..]);
+        // From 64 bytes into the first page: still `INLINE` pages.
+        let short = PageList::stack(list.as_ptr(), 64, (INLINE - 1) * PAGE);
+        assert!(matches!(short, PageList::Inline(..)));
+        assert_eq!(short.len(), INLINE);
+        // One page more: the heap.
+        let mut long = vec![0usize; INLINE + 1];
+        for (i, page) in long.iter_mut().enumerate() {
+            *page = 0x2000 + i;
+        }
+        let heap = PageList::stack(long.as_ptr(), 0, (INLINE + 1) * PAGE);
+        assert!(matches!(heap, PageList::Heap(..)), "on the heap");
+        assert_eq!(&heap[..], &long[..]);
+    }
+
+    #[test]
+    fn a_list_that_still_holds_its_pages_matches_in_place() {
+        let pages = [0x10usize, 0x11, 0x12, 0x13];
+        assert!(list_matches(pages.as_ptr(), &pages));
+        let mut changed = pages;
+        changed[2] = 0x99;
+        assert!(!list_matches(changed.as_ptr(), &pages));
+        // The whole of `pages`, as `into_destination` reads it: a longer one
+        // whose extra numbers differ does not match.
+        assert!(!list_matches(pages.as_ptr(), &[0x10, 0x11, 0x99, 0x13]));
+        assert!(!list_matches(pages.as_ptr(), &[0x10, 0x11, 0x12, 0x13, 0x14]));
     }
 
     #[test]
@@ -3534,5 +4407,137 @@ mod tests {
         })
         .join()
         .expect("the worker");
+    }
+
+    /// A buffer taken for bytes a request overwrites whole is not zeroed
+    /// again, and is reused by the next such request as it is (only extended
+    /// when the request asks for more than it was ever used for).
+    #[test]
+    fn a_dirty_buffer_is_reused_without_zeroing() {
+        std::thread::spawn(|| {
+            let spare = || SPARE.with_borrow(|s| s.0.len());
+            let mut first = Scratch::dirty(100_000);
+            let at = first.bytes.as_ptr();
+            let high_water = first.bytes.len();
+            first.fill(0xAB);
+            drop(first);
+            assert_eq!(spare(), 1, "kept");
+
+            // Reused through a smaller request: the memory is the same one,
+            // its high-water mark unchanged, and nothing was zeroed.
+            let second = Scratch::dirty(90_000);
+            assert_eq!(second.bytes.as_ptr(), at, "the same memory");
+            assert_eq!((second.start, second.len), (0, 90_000));
+            assert_eq!(second.bytes.len(), high_water, "not shrunk on reuse");
+            assert!(second.iter().all(|&b| b == 0xAB), "not zeroed again");
+            drop(second);
+
+            // A request past the high-water mark extends only the tail.
+            let third = Scratch::dirty(high_water + 5_000);
+            assert_eq!(third.bytes.as_ptr(), at, "the same memory");
+            assert_eq!((third.start, third.len), (0, high_water + 5_000));
+            assert_eq!(third.bytes.len(), high_water + 5_000);
+            assert!(third[..high_water].iter().all(|&b| b == 0xAB), "the old bytes stay");
+            assert!(third[high_water..].iter().all(|&b| b == 0), "the new tail is zero");
+            let capacity = third.bytes.capacity();
+            drop(third);
+
+            // `zeroed` over that buffer zeroes every byte it names, and keeps
+            // its bytes (the high-water mark) as they are.
+            let fourth = Scratch::zeroed(capacity + 1);
+            assert!(fourth.iter().all(|&b| b == 0), "zeroed again");
+            assert!(fourth.bytes.len() > capacity, "its bytes hold the request's");
+        })
+        .join()
+        .expect("the worker");
+    }
+
+    /// `truncate` shortens what the request sees, never what the buffer keeps.
+    #[test]
+    fn truncate_shortens_only_the_requests_view() {
+        std::thread::spawn(|| {
+            let mut scratch = Scratch::dirty(10_000);
+            scratch.bytes.fill(0xCD);
+            scratch.truncate(4_000);
+            assert_eq!((scratch.len, scratch.bytes.len()), (4_000, 10_000));
+            scratch.truncate(50_000);
+            assert_eq!(scratch.len, 4_000, "never longer than it was");
+        })
+        .join()
+        .expect("the worker");
+    }
+
+    /// A compressed source read past the file cache (`Io::Direct`) at an
+    /// unaligned offset and size is the file's bytes exactly: the sectors
+    /// around them are read into a 4 KiB-aligned spare buffer, and the
+    /// request's bytes are named in it.
+    #[test]
+    fn a_direct_source_read_is_zero_copy_and_aligned() {
+        // Well past `read_direct`'s 1 MiB a read: one read, no cap.
+        let plain = pattern((3 << 20) + 300_000);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.bin");
+        std::fs::write(&path, &plain).unwrap();
+        let files = Files::open_for_test(path.to_str().unwrap(), Io::Direct);
+        let file = files.direct_handle().expect("a handle past the cache");
+        for (at, len) in [(0usize, 4096usize), (1, 100), (4095, 2), (1234, 200_000), (12_345, 3 << 20), (1, 4097)] {
+            let scratch = read_direct_source(file, at as u64, len).expect("read").expect("no end reached");
+            assert_eq!(&scratch[..], &plain[at..at + len], "{at} {len}");
+            assert_eq!(scratch.len, len, "{at} {len}");
+            // Named inside the buffer; what was read starts 4 KiB-aligned
+            // (the request's bytes sit `at % SECTOR` into it).
+            assert!(scratch.start + len <= scratch.bytes.len());
+            assert_eq!(scratch.start % SECTOR, (scratch.bytes.as_ptr().align_offset(SECTOR) + at % SECTOR) % SECTOR);
+            let read_start = scratch.bytes.as_ptr() as usize + scratch.start - at % SECTOR;
+            assert_eq!(read_start % SECTOR, 0, "{at} {len}");
+            assert_eq!(&scratch.bytes[scratch.start..scratch.start + len], &plain[at..at + len]);
+        }
+        // A file that ends before the request does fails as a plain read.
+        assert!(matches!(read_direct_source(file, 0, plain.len() + 4096), Err(END_OF_FILE)));
+        assert!(matches!(read_direct_source(file, plain.len() as u64 - 1, 2), Err(END_OF_FILE)));
+    }
+
+    /// A poll counts itself while it waits (`POLL_WAITERS`), and a wakeup is
+    /// not lost: the poll sees the entry written. (The skip itself is
+    /// structural: `wake_pollers` returns on a count of 0 before it takes the
+    /// lock, which a shared test process cannot show without another test's
+    /// poll waking in between.)
+    #[test]
+    fn a_wakeup_is_skipped_only_when_nothing_waits() {
+        let _alone = poll_tests_alone();
+        // A waiter counts itself while it is alive, relative to whatever the
+        // other tests' polls do.
+        let before = POLL_WAITERS.load(Ordering::SeqCst);
+        {
+            let waiting = Waiting::new();
+            assert_eq!(POLL_WAITERS.load(Ordering::SeqCst), before + 1, "counted");
+            drop(waiting);
+        }
+        assert_eq!(POLL_WAITERS.load(Ordering::SeqCst), before, "and let go");
+
+        // No poll waiting for a moment: this returns at once (a lock taken
+        // here would block it, which is what the count skips).
+        wake_pollers();
+
+        let array = status_array(1).cast::<Instance<StatusArray>>();
+        // SAFETY: an array we created.
+        let entry = || &unsafe { &*array }.state.entries[0];
+        entry().store(E_PENDING, Ordering::Release);
+        let at = array as usize;
+        let poll = std::thread::spawn(move || {
+            // A poll that waits: it counts itself, then the writer (which
+            // stores the entry before it counts) wakes it.
+            assert!(wait_written(at as Array, 0, 5_000_000));
+        });
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            // SAFETY: as above, held until both are joined.
+            unsafe { &*(at as Array) }.state.entries[0].store(S_OK, Ordering::Release);
+            wake_pollers();
+        });
+        poll.join().expect("the poll");
+        writer.join().expect("the writer");
+        assert_eq!(POLL_WAITERS.load(Ordering::SeqCst), before, "the poll stopped counting");
+        void(array.cast(), 0x10);
     }
 }

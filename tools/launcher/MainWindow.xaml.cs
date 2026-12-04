@@ -21,6 +21,10 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _launchPrepCts;
     private string _initialLanguage = "auto";
     private string? _hoveredSettingKey;
+    private string? _pinnedSettingKey;
+    private string _activeSettingsTab = "General";
+    private bool _previewFullEnv;
+    private string _firstOverrideTab = "General";
     private bool _loadingUi = true;
 
     public MainWindow()
@@ -112,12 +116,21 @@ public partial class MainWindow : Window
             BtnHwExternal.Visibility = Visibility.Visible;
         }
 
-        // Profiles combo
+        // Profiles combo (Home + Settings synced)
         CmbProfile.Items.Clear();
+        CmbSettingsProfile.Items.Clear();
         foreach (var p in EnvCatalog.Profiles)
-            CmbProfile.Items.Add(Strings.GetOrFallback($"Profile_{p.Key}_Title", p.Title));
+        {
+            var title = Strings.GetOrFallback($"Profile_{p.Key}_Title", p.Title);
+            CmbProfile.Items.Add(title);
+            CmbSettingsProfile.Items.Add(title);
+        }
+        RefreshUserPresetsCombo();
+        BannerNonRdna4.Visibility = _hw.GpuGen == "RDNA4" ? Visibility.Collapsed : Visibility.Visible;
+        SelectSettingsTab("General");
+        UpdatePreviewModeButtons();
 
-        // Smoke tab: two configurations, same profile list
+        // Smoke tab: two configurations, same profile list + quick scenarios
         foreach (var box in new[] { CmbSmokeProfileA, CmbSmokeProfileB })
         {
             box.Items.Clear();
@@ -126,6 +139,10 @@ public partial class MainWindow : Window
         }
         CmbSmokeProfileA.SelectedIndex = 0;
         CmbSmokeProfileB.SelectedIndex = Math.Min(3, EnvCatalog.Profiles.Length - 1);
+        CmbSmokeScenario.Items.Clear();
+        foreach (var sc in SmokePresets.All)
+            CmbSmokeScenario.Items.Add(new ComboBoxItem { Content = Strings.Get(sc.LabelKey), Tag = sc.Key });
+        CmbSmokeScenario.SelectedIndex = 0;
         InitStorageCard();
         InitWarmProgress();
         TxtSmokeIntro.Text = Strings.Get("Smoke_Intro", AbRunner.DefaultSkipSeconds);
@@ -141,6 +158,9 @@ public partial class MainWindow : Window
         TxtSmokeSummaryTitle.Text = Strings.Get("Smoke_Summary");
         TxtSmokeStatus.Text = Strings.Get("Smoke_IdleStatus");
         TxtSmokeFgNotice.Text = Strings.Get("Smoke_MixedNotice");
+        TxtSmokePresentMonHint.Visibility = PresentMonTool.Find(_rootDir) == null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         // About panel
         var waveValue = _wave.WaveNumber?.ToString() ?? Strings.Get("Wave_UnknownValue");
@@ -171,7 +191,9 @@ public partial class MainWindow : Window
 
         var prefs = ConfigStore.ReadPrefs(_rootDir, _hw);
         int idx = Array.FindIndex(EnvCatalog.Profiles, p => p.Key.Equals(prefs.Profile, StringComparison.OrdinalIgnoreCase));
-        CmbProfile.SelectedIndex = idx >= 0 ? idx : 0;
+        int profileIndex = idx >= 0 ? idx : 0;
+        CmbProfile.SelectedIndex = profileIndex;
+        CmbSettingsProfile.SelectedIndex = profileIndex;
         SelectComboByTag(CmbQuality, prefs.Quality);
         SelectComboByTag(CmbConsole, prefs.Console);
         SelectComboByTag(CmbResolution, prefs.Resolution);
@@ -188,22 +210,49 @@ public partial class MainWindow : Window
         ChkPerformanceMode.IsChecked = prefs.PerformanceMode;
         ChkPrecompile.IsChecked = prefs.PrecompileBeforeLaunch;
         ChkSkipIntro.IsChecked = prefs.SkipIntro;
-        TxtExtraSwitches.Text = prefs.ExtraSwitches;
         FillWarmJobs(prefs.WarmJobs);
         _initialLanguage = ConfigStore.NormalizeLanguage(prefs.Language);
         SelectComboByTag(CmbLanguage, _initialLanguage);
         PanelLanguageRestart.Visibility = Visibility.Collapsed;
 
-        _custom = ConfigStore.ReadCustomOverrides(_rootDir);
-        if (_custom.Customized)
-            ApplyCustomToControls(_custom, customized: true);
-        else
-            SyncCustomControlsToProfile(prefs, customized: false);
-
         _testVars.Clear();
         foreach (var tv in ConfigStore.ReadTestVariables(_rootDir))
             _testVars.Add(tv);
+        if (!string.IsNullOrWhiteSpace(prefs.ExtraSwitches))
+        {
+            var (parsedExtra, _) = EnvCatalog.ParseExtraSwitches(prefs.ExtraSwitches);
+            bool importedAny = false;
+            foreach (var kv in parsedExtra)
+            {
+                if (_testVars.All(v => !string.Equals(v.Key, kv.Key, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _testVars.Add(new TestVariable { Enabled = true, Key = kv.Key, Value = kv.Value });
+                    importedAny = true;
+                }
+            }
+            if (importedAny)
+            {
+                try { ConfigStore.WriteTestVariables(_rootDir, _testVars); } catch { }
+            }
+            try { ConfigStore.WritePrefs(_rootDir, prefs with { ExtraSwitches = "" }); } catch { }
+        }
         ListTestVars.ItemsSource = _testVars;
+
+        _custom = ConfigStore.ReadCustomOverrides(_rootDir);
+        if (_custom.Customized)
+        {
+            // Legacy JSON saved OverlayEnabled without moving ChkOverlayStart: keep ChkOverlayStart aligned.
+            if ((_custom.SetFields == null || _custom.SetFields.Contains(nameof(CustomOverrides.OverlayEnabled)))
+                && _custom.OverlayEnabled != prefs.OverlayAtStart)
+            {
+                ChkOverlayStart.IsChecked = _custom.OverlayEnabled;
+            }
+            ApplyCustomToControls(_custom);
+        }
+        else
+        {
+            SyncCustomControlsToProfile(prefs);
+        }
 
         UpdateProfileBlurb();
         ValidateHomeState();
@@ -235,7 +284,7 @@ public partial class MainWindow : Window
             MouseKeyboard: ChkMouseKeyboard.IsChecked == true,
             PerformanceMode: ChkPerformanceMode.IsChecked == true,
             PrecompileBeforeLaunch: ChkPrecompile.IsChecked == true,
-            ExtraSwitches: TxtExtraSwitches.Text.Trim()
+            ExtraSwitches: ""
         );
     }
 
@@ -246,26 +295,130 @@ public partial class MainWindow : Window
         return fallback;
     }
 
+    private void RefreshPreflight() =>
+        PanelPreflight.Refresh(_rootDir, _hw, CurrentPrefs().Profile, CurrentCustom().Customized);
+
+    private static string EnvVal(Dictionary<string, string> env, string key, string fallback) =>
+        env.TryGetValue(key, out var val) ? val : fallback;
+
     private CustomOverrides CurrentCustom()
     {
-        _custom.Customized = ChkCustomEnable.IsChecked == true;
-        _custom.VSync = ChkCustVsync.IsChecked == true;
-        _custom.AllowTearing = ChkCustTearing.IsChecked == true;
-        _custom.HudlessFg = ChkCustHudless.IsChecked == true;
-        _custom.OverlayEnabled = ChkCustOverlay.IsChecked == true;
-        _custom.OverlayCorner = ComboValue(CmbCustCorner, "top-right");
-        _custom.FilePhysical = ComboValue(CmbCustFilePhys, "auto");
-        _custom.PipelineWorkers = int.TryParse(ComboValue(CmbCustPipeWorkers, "4"), out var pw) ? pw : 4;
-        _custom.ThinThreads = int.TryParse(ComboValue(CmbCustThinThreads, "4"), out var tt) ? tt : 4;
-        _custom.JoinParts = int.TryParse(ComboValue(CmbCustJoinParts, "16"), out var jp) ? jp : 16;
-        _custom.SubmitFrames = int.TryParse(ComboValue(CmbCustSubmit, "2"), out var sf) ? sf : 2;
-        _custom.HelperPriority = ChkCustHelperPrio.IsChecked == true;
-        _custom.PortDescriptors = ChkCustPortDesc.IsChecked == true;
-        _custom.HeapRecheck = ChkCustHeapRecheck.IsChecked == true;
-        _custom.LaneCore = ChkCustLaneCore.IsChecked == true;
-        var waitStr = ComboValue(CmbCustPipeWait, "");
-        _custom.PipelineWaitMs = int.TryParse(waitStr, out var wm) ? wm : null;
-        _custom.ExperimentalCbv = ChkCustCbv.IsChecked == true;
+        var baseEnv = ComputeSelectedProfileEnv(CurrentPrefs());
+        var setFields = new HashSet<string>(StringComparer.Ordinal);
+
+        bool ReadBoolCombo(ComboBox box, string envKey, bool defaultVal, string fieldName)
+        {
+            var tag = ComboValue(box, "");
+            if (tag is "1" or "0")
+            {
+                setFields.Add(fieldName);
+                return tag == "1";
+            }
+            return EnvVal(baseEnv, envKey, defaultVal ? "1" : "0") == "1";
+        }
+
+        int ReadIntCombo(ComboBox box, string envKey, int defaultVal, string fieldName)
+        {
+            var tag = ComboValue(box, "");
+            if (int.TryParse(tag, out var parsed))
+            {
+                setFields.Add(fieldName);
+                return parsed;
+            }
+            return int.TryParse(EnvVal(baseEnv, envKey, defaultVal.ToString()), out var dval) ? dval : defaultVal;
+        }
+
+        int? ReadNullableIntCombo(ComboBox box, string envKey, string fieldName)
+        {
+            var tag = ComboValue(box, "");
+            if (int.TryParse(tag, out var parsed))
+            {
+                setFields.Add(fieldName);
+                return parsed;
+            }
+            return int.TryParse(EnvVal(baseEnv, envKey, ""), out var dval) ? dval : null;
+        }
+
+        _custom.VSync = ReadBoolCombo(CmbCustVsync, "REDHEX_VSYNC", false, nameof(CustomOverrides.VSync));
+        _custom.AllowTearing = ReadBoolCombo(CmbCustTearing, "REDHEX_ALLOW_TEARING", true, nameof(CustomOverrides.AllowTearing));
+        _custom.HudlessFg = ReadBoolCombo(CmbCustHudless, "REDHEX_FRAMEGEN_HUDLESS", true, nameof(CustomOverrides.HudlessFg));
+        _custom.AntiLag2 = ReadBoolCombo(CmbCustAntiLag2, "REDHEX_ANTILAG2", false, nameof(CustomOverrides.AntiLag2));
+        _custom.WaitableSwapchain = ReadNullableIntCombo(CmbCustWaitable, "REDHEX_WAITABLE_SWAPCHAIN", nameof(CustomOverrides.WaitableSwapchain));
+        _custom.OverlayEnabled = ChkOverlayStart.IsChecked == true;
+
+        var corner = ComboValue(CmbCustCorner, "");
+        if (!string.IsNullOrEmpty(corner))
+        {
+            _custom.OverlayCorner = corner;
+            setFields.Add(nameof(CustomOverrides.OverlayCorner));
+        }
+        else
+        {
+            _custom.OverlayCorner = EnvVal(baseEnv, "REDHEX_PANEL_POS", "top-right");
+        }
+
+        var filePhys = ComboValue(CmbCustFilePhys, "auto");
+        _custom.FilePhysical = filePhys;
+        if (!string.Equals(filePhys, "auto", StringComparison.OrdinalIgnoreCase))
+            setFields.Add(nameof(CustomOverrides.FilePhysical));
+
+        _custom.TextureKeepFreeMb = ReadNullableIntCombo(CmbCustKeepFree, "REDHEX_TEXTURE_KEEP_FREE_MB", nameof(CustomOverrides.TextureKeepFreeMb));
+        _custom.PipelineWorkers = ReadIntCombo(CmbCustPipeWorkers, "REDHEX_PIPELINE_WORKERS", 4, nameof(CustomOverrides.PipelineWorkers));
+        _custom.ThinThreads = ReadIntCombo(CmbCustThinThreads, "REDHEX_THIN_THREADS", 4, nameof(CustomOverrides.ThinThreads));
+        _custom.JoinParts = ReadIntCombo(CmbCustJoinParts, "REDHEX_JOIN_PARTS", 16, nameof(CustomOverrides.JoinParts));
+        _custom.SubmitFrames = ReadIntCombo(CmbCustSubmit, "REDHEX_SUBMIT_FRAMES", 2, nameof(CustomOverrides.SubmitFrames));
+        _custom.HelperPriority = ReadBoolCombo(CmbCustHelperPrio, "REDHEX_HELPER_PRIORITY", true, nameof(CustomOverrides.HelperPriority));
+        _custom.PortDescriptors = ReadBoolCombo(CmbCustPortDesc, "REDHEX_PORT_DESCRIPTORS", true, nameof(CustomOverrides.PortDescriptors));
+
+        _custom.TightAlignment = ReadBoolCombo(CmbCustTightAlign, "REDHEX_TIGHT_ALIGNMENT", false, nameof(CustomOverrides.TightAlignment));
+        _custom.EnhancedBarriers = ReadBoolCombo(CmbCustEnhancedBarriers, "REDHEX_ENHANCED_BARRIERS", false, nameof(CustomOverrides.EnhancedBarriers));
+        _custom.ConstRingUpload = ReadBoolCombo(CmbCustConstRing, "REDHEX_CONST_RING_UPLOAD", false, nameof(CustomOverrides.ConstRingUpload));
+        _custom.RootConstantsFirst = ReadBoolCombo(CmbCustRootFirst, "REDHEX_ROOT_CONSTANTS_FIRST", true, nameof(CustomOverrides.RootConstantsFirst));
+        _custom.WaveRange = ReadBoolCombo(CmbCustWaveRange, "REDHEX_WAVE_RANGE", true, nameof(CustomOverrides.WaveRange));
+        _custom.HelperWaves = ReadBoolCombo(CmbCustHelperWaves, "REDHEX_HELPER_WAVES", false, nameof(CustomOverrides.HelperWaves));
+
+        var heapTag = ComboValue(CmbCustHeapRecheck, "");
+        if (heapTag is "1" or "0")
+        {
+            _custom.HeapRecheck = heapTag == "1";
+            setFields.Add(nameof(CustomOverrides.HeapRecheck));
+        }
+        else
+        {
+            _custom.HeapRecheck = EnvVal(baseEnv, "REDHEX_HEAP_RECHECK", "1") != "0";
+        }
+
+        _custom.PipelineWaitMs = ReadNullableIntCombo(CmbCustPipeWait, "REDHEX_PIPELINE_WAIT_MS", nameof(CustomOverrides.PipelineWaitMs));
+        _custom.LaneCore = ReadBoolCombo(CmbCustLaneCore, "REDHEX_LANE_CORE", false, nameof(CustomOverrides.LaneCore));
+
+        var cbvTag = ComboValue(CmbCustCbv, "");
+        if (cbvTag is "1" or "0")
+        {
+            _custom.ExperimentalCbv = cbvTag == "1";
+            setFields.Add(nameof(CustomOverrides.ExperimentalCbv));
+        }
+        else
+        {
+            _custom.ExperimentalCbv = EnvVal(baseEnv, "REDHEX_PORT_CBV_PLACE", "0") == "1"
+                                      && EnvVal(baseEnv, "REDHEX_PORT_CBV_SHADOW", "0") == "2";
+        }
+
+        var lodScale = TxtCustLodScale?.Text?.Trim();
+        if (!string.IsNullOrEmpty(lodScale))
+        {
+            _custom.LodScale = lodScale;
+            setFields.Add(nameof(CustomOverrides.LodScale));
+        }
+        else
+        {
+            var baseLod = EnvVal(baseEnv, "REDHEX_LOD_SCALE", "");
+            _custom.LodScale = string.IsNullOrEmpty(baseLod) ? null : baseLod;
+        }
+
+        _custom.TestVramBudgetMb = ReadNullableIntCombo(CmbCustTestVram, "REDHEX_TEST_VRAM_BUDGET_MB", nameof(CustomOverrides.TestVramBudgetMb));
+
+        _custom.SetFields = setFields;
+        _custom.Customized = setFields.Count > 0;
         return _custom;
     }
 
@@ -419,7 +572,7 @@ public partial class MainWindow : Window
                 BtnVerifyRelease_Click(this, new RoutedEventArgs());
                 break;
             case Preflight.RowProcesses:
-                PanelPreflight.Refresh(_rootDir, _hw);
+                RefreshPreflight();
                 break;
             case Preflight.RowGpu:
                 if (!string.IsNullOrEmpty(_hw.ExternalLinkUrl))
@@ -455,6 +608,9 @@ public partial class MainWindow : Window
             btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextMuted");
             btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
+
+        if (tag == "Smoke")
+            RefreshRecentRuns();
     }
 
     private void Nav_Click(object sender, RoutedEventArgs e)
@@ -524,7 +680,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         ConfigStore.WriteRuntimeExeOverride(_rootDir, dlg.FileName);
         TxtRuntimeExePath.Text = ProcessRunner.RuntimeExePath(_rootDir);
-        PanelPreflight.Refresh(_rootDir, _hw);
+        RefreshPreflight();
         ValidateHomeState();
     }
 
@@ -535,17 +691,84 @@ public partial class MainWindow : Window
 
     private void CmbProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_loadingUi && CmbSettingsProfile.SelectedIndex != CmbProfile.SelectedIndex)
+        {
+            _loadingUi = true;
+            try { CmbSettingsProfile.SelectedIndex = CmbProfile.SelectedIndex; }
+            finally { _loadingUi = false; }
+        }
+        OnProfileSelectionUpdated();
+    }
+
+    private void CmbSettingsProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingUi) return;
+        if (CmbProfile.SelectedIndex != CmbSettingsProfile.SelectedIndex)
+        {
+            _loadingUi = true;
+            try { CmbProfile.SelectedIndex = CmbSettingsProfile.SelectedIndex; }
+            finally { _loadingUi = false; }
+        }
+        OnProfileSelectionUpdated();
+    }
+
+    private void OnProfileSelectionUpdated()
+    {
         UpdateProfileBlurb();
-        if (!_loadingUi && _custom.Customized == false)
-            SyncCustomControlsToProfile(CurrentPrefs(), customized: false);
+        if (!_loadingUi)
+        {
+            if (!_custom.Customized)
+                SyncCustomControlsToProfile(CurrentPrefs());
+            else
+                ApplyCustomToControls(_custom);
+        }
         UpdateHomeSummary();
         SavePrefsQuietly();
         if (!_loadingUi)
         {
             RefreshCustomDiffIndicators();
-            if (!string.IsNullOrEmpty(_hoveredSettingKey))
-                ShowSettingDetails(_hoveredSettingKey);
+            var inspectKey = _pinnedSettingKey ?? _hoveredSettingKey;
+            if (!string.IsNullOrEmpty(inspectKey))
+                ShowSettingDetails(inspectKey);
+            if (IsLoaded)
+                RefreshPreflight();
         }
+    }
+
+    private void BtnMoreVideoSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SelectNav("Settings");
+        SelectSettingsTab("General");
+    }
+
+    private void BtnSummaryOverrides_Click(object sender, RoutedEventArgs e)
+    {
+        SelectNav("Settings");
+        SelectSettingsTab(_firstOverrideTab);
+    }
+
+    private void SettingsTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string tab)
+            SelectSettingsTab(tab);
+    }
+
+    private void SelectSettingsTab(string tag)
+    {
+        _activeSettingsTab = tag;
+        PanelTabGeneral.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
+        PanelTabCpuMem.Visibility = tag == "CpuMem" ? Visibility.Visible : Visibility.Collapsed;
+        PanelTabRdna4.Visibility = tag == "Rdna4" ? Visibility.Visible : Visibility.Collapsed;
+        PanelTabQa.Visibility = tag == "Qa" ? Visibility.Visible : Visibility.Collapsed;
+
+        foreach (var btn in new[] { TabSettingsGeneral, TabSettingsCpuMem, TabSettingsRdna4, TabSettingsQa })
+        {
+            bool active = string.Equals(btn.Tag?.ToString(), tag, StringComparison.Ordinal);
+            btn.Background = active ? (Brush)FindResource("BgControl") : Brushes.Transparent;
+            btn.BorderBrush = active ? (Brush)FindResource("BrandRed") : Brushes.Transparent;
+            btn.Foreground = (Brush)FindResource(active ? "TextPrimary" : "TextMuted");
+        }
+        SettingsScroll?.ScrollToTop();
     }
 
     private void UpdateProfileBlurb()
@@ -577,6 +800,7 @@ public partial class MainWindow : Window
         if (_loadingUi || !IsLoaded) return;
         UpdateHomeSummary();
         SavePrefsQuietly();
+        RefreshCustomDiffIndicators();
     }
 
     private void PrefsControl_Changed(object sender, RoutedEventArgs e)
@@ -584,49 +808,140 @@ public partial class MainWindow : Window
         if (_loadingUi) return;
         UpdateHomeSummary();
         SavePrefsQuietly();
-    }
-
-    private void CustomEnable_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loadingUi) return;
-        SaveCustomQuietly();
         RefreshCustomDiffIndicators();
-        RefreshEffectiveEnvPreview();
-    }
-
-    private void Custom_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loadingUi) return;
-        if (ChkCustomEnable.IsChecked != true)
-        {
-            _loadingUi = true;
-            try { ChkCustomEnable.IsChecked = true; }
-            finally { _loadingUi = false; }
-        }
-        SaveCustomQuietly();
-        RefreshCustomDiffIndicators();
-        RefreshEffectiveEnvPreview();
     }
 
     private void Custom_ComboChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingUi) return;
-        if (ChkCustomEnable.IsChecked != true)
-        {
-            _loadingUi = true;
-            try { ChkCustomEnable.IsChecked = true; }
-            finally { _loadingUi = false; }
-        }
         SaveCustomQuietly();
         RefreshCustomDiffIndicators();
+        UpdateHomeSummary();
+        RefreshEffectiveEnvPreview();
+        if (IsLoaded) RefreshPreflight();
+    }
+
+    private void Custom_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingUi) return;
+        SaveCustomQuietly();
+        RefreshCustomDiffIndicators();
+        UpdateHomeSummary();
         RefreshEffectiveEnvPreview();
     }
 
-    private void ExtraSwitches_TextChanged(object sender, TextChangedEventArgs e)
+    private void BtnResetSingleCustom_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not string fieldName) return;
+        _loadingUi = true;
+        try
+        {
+            switch (fieldName)
+            {
+                case nameof(CustomOverrides.VSync): CmbCustVsync.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.AllowTearing): CmbCustTearing.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.HudlessFg): CmbCustHudless.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.AntiLag2): CmbCustAntiLag2.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.WaitableSwapchain): CmbCustWaitable.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.OverlayCorner): CmbCustCorner.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.FilePhysical): CmbCustFilePhys.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.TextureKeepFreeMb): CmbCustKeepFree.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.PipelineWorkers): CmbCustPipeWorkers.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.ThinThreads): CmbCustThinThreads.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.JoinParts): CmbCustJoinParts.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.SubmitFrames): CmbCustSubmit.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.HelperPriority): CmbCustHelperPrio.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.PortDescriptors): CmbCustPortDesc.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.TightAlignment): CmbCustTightAlign.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.EnhancedBarriers): CmbCustEnhancedBarriers.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.ConstRingUpload): CmbCustConstRing.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.RootConstantsFirst): CmbCustRootFirst.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.WaveRange): CmbCustWaveRange.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.HelperWaves): CmbCustHelperWaves.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.HeapRecheck): CmbCustHeapRecheck.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.PipelineWaitMs): CmbCustPipeWait.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.LaneCore): CmbCustLaneCore.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.ExperimentalCbv): CmbCustCbv.SelectedIndex = 0; break;
+                case nameof(CustomOverrides.LodScale): TxtCustLodScale.Text = ""; break;
+                case nameof(CustomOverrides.TestVramBudgetMb): CmbCustTestVram.SelectedIndex = 0; break;
+            }
+        }
+        finally
+        {
+            _loadingUi = false;
+        }
+        SaveCustomQuietly();
+        RefreshCustomDiffIndicators();
+        UpdateHomeSummary();
+        RefreshEffectiveEnvPreview();
+        if (IsLoaded) RefreshPreflight();
+    }
+
+    private void RefreshUserPresetsCombo(string? selectName = null)
+    {
+        if (CmbUserPresets == null) return;
+        var prev = _loadingUi;
+        _loadingUi = true;
+        try
+        {
+            CmbUserPresets.Items.Clear();
+            CmbUserPresets.Items.Add(new ComboBoxItem { Content = Strings.Get("Settings_PresetNone"), Tag = "" });
+            foreach (var name in ConfigStore.ListUserPresets(_rootDir))
+                CmbUserPresets.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+            if (!string.IsNullOrEmpty(selectName))
+                SelectComboValue(CmbUserPresets, selectName);
+            else
+                CmbUserPresets.SelectedIndex = 0;
+            BtnDeletePreset.IsEnabled = !string.IsNullOrEmpty(ComboValue(CmbUserPresets, ""));
+        }
+        finally
+        {
+            _loadingUi = prev;
+        }
+    }
+
+    private void CmbUserPresets_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingUi) return;
-        SavePrefsQuietly();
+        var name = ComboValue(CmbUserPresets, "");
+        BtnDeletePreset.IsEnabled = !string.IsNullOrEmpty(name);
+        if (string.IsNullOrEmpty(name)) return;
+        var loaded = ConfigStore.LoadUserPreset(_rootDir, name);
+        if (loaded == null) return;
+        TxtPresetName.Text = name;
+        ApplyCustomToControls(loaded);
+        SaveCustomQuietly();
+        RefreshCustomDiffIndicators();
+        UpdateHomeSummary();
         RefreshEffectiveEnvPreview();
+        if (IsLoaded) RefreshPreflight();
+    }
+
+    private void BtnSavePreset_Click(object sender, RoutedEventArgs e)
+    {
+        var raw = string.IsNullOrWhiteSpace(TxtPresetName.Text)
+            ? ComboValue(CmbUserPresets, "")
+            : TxtPresetName.Text;
+        var safe = ConfigStore.SanitizePresetName(raw);
+        if (string.IsNullOrEmpty(safe))
+        {
+            MessageBox.Show(this, Strings.Get("Settings_PresetNeedName"), "RedHex", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (ConfigStore.SaveUserPreset(_rootDir, safe, CurrentCustom()))
+        {
+            TxtPresetName.Text = safe;
+            RefreshUserPresetsCombo(safe);
+        }
+    }
+
+    private void BtnDeletePreset_Click(object sender, RoutedEventArgs e)
+    {
+        var name = ComboValue(CmbUserPresets, "");
+        if (string.IsNullOrEmpty(name)) return;
+        ConfigStore.DeleteUserPreset(_rootDir, name);
+        TxtPresetName.Text = "";
+        RefreshUserPresetsCombo();
     }
 
     private void SaveCustomQuietly()
@@ -643,16 +958,52 @@ public partial class MainWindow : Window
 
     private void BtnAddTestVar_Click(object sender, RoutedEventArgs e)
     {
-        var key = TxtNewTestVarKey.Text.Trim();
+        var rawKey = TxtNewTestVarKey.Text.Trim();
         var value = TxtNewTestVarValue.Text.Trim();
-        if (!EnvCatalog.IsValidTestVariableKey(key))
-        {
-            TxtTestVarError.Text = Strings.Get("Settings_TestVarInvalidKey");
-            TxtTestVarError.Visibility = Visibility.Visible;
-            return;
-        }
-        TxtTestVarError.Visibility = Visibility.Collapsed;
 
+        // Support pasting KEY=value;KEY2=value2 directly into the name box.
+        if (rawKey.Contains('=') || rawKey.Contains(';'))
+        {
+            var (valid, invalid) = EnvCatalog.ParseExtraSwitches(rawKey);
+            if (invalid.Count > 0 && valid.Count == 0)
+            {
+                TxtTestVarError.Text = Strings.Get("Settings_TestVarInvalidKey");
+                TxtTestVarError.Visibility = Visibility.Visible;
+                return;
+            }
+            foreach (var kv in valid)
+                UpsertTestVar(kv.Key, kv.Value);
+            if (invalid.Count > 0)
+            {
+                TxtTestVarError.Text = Strings.Get("Settings_ExtraSwitchesInvalid", string.Join(", ", invalid));
+                TxtTestVarError.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtTestVarError.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            if (!EnvCatalog.IsValidTestVariableKey(rawKey))
+            {
+                TxtTestVarError.Text = Strings.Get("Settings_TestVarInvalidKey");
+                TxtTestVarError.Visibility = Visibility.Visible;
+                return;
+            }
+            TxtTestVarError.Visibility = Visibility.Collapsed;
+            UpsertTestVar(rawKey, value);
+        }
+
+        TxtNewTestVarKey.Text = "";
+        TxtNewTestVarValue.Text = "";
+        SaveTestVarsQuietly();
+        RefreshCustomDiffIndicators();
+        UpdateHomeSummary();
+    }
+
+    private void UpsertTestVar(string key, string value)
+    {
         var existing = _testVars.FirstOrDefault(v => string.Equals(v.Key, key, StringComparison.OrdinalIgnoreCase));
         if (existing != null)
         {
@@ -664,17 +1015,13 @@ public partial class MainWindow : Window
         {
             _testVars.Add(new TestVariable { Enabled = true, Key = key, Value = value });
         }
-
-        TxtNewTestVarKey.Text = "";
-        TxtNewTestVarValue.Text = "";
-        SaveTestVarsQuietly();
-        UpdateHomeSummary();
     }
 
     private void TestVar_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loadingUi) return;
         SaveTestVarsQuietly();
+        RefreshCustomDiffIndicators();
         UpdateHomeSummary();
     }
 
@@ -684,8 +1031,36 @@ public partial class MainWindow : Window
         {
             _testVars.Remove(tv);
             SaveTestVarsQuietly();
+            RefreshCustomDiffIndicators();
             UpdateHomeSummary();
         }
+    }
+
+    private void BtnPreviewMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string mode)
+        {
+            _previewFullEnv = string.Equals(mode, "full", StringComparison.OrdinalIgnoreCase);
+            UpdatePreviewModeButtons();
+            RefreshEffectiveEnvPreview();
+        }
+    }
+
+    private void UpdatePreviewModeButtons()
+    {
+        if (BtnPreviewDiff == null || BtnPreviewFull == null) return;
+        BtnPreviewDiff.BorderBrush = (Brush)FindResource(!_previewFullEnv ? "BrandRed" : "BorderBrush");
+        BtnPreviewFull.BorderBrush = (Brush)FindResource(_previewFullEnv ? "BrandRed" : "BorderBrush");
+    }
+
+    private void BtnCopyPreview_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(TxtEnvPreview.Text))
+                Clipboard.SetText(TxtEnvPreview.Text);
+        }
+        catch { }
     }
 
     private void CmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -757,7 +1132,7 @@ public partial class MainWindow : Window
         var exe = ConfigStore.ValidateGameExe(resolvedGameExe, _rootDir);
 
         // A launch is a measurement: re-read the machine rather than trust the last paint.
-        PanelPreflight.Refresh(_rootDir, _hw);
+        RefreshPreflight();
 
         if (!rt.Ok || !exe.Ok || _hw.LaunchBlocked || PanelPreflight.BlocksLaunch)
         {
@@ -836,14 +1211,20 @@ public partial class MainWindow : Window
                     envBlock: env,
                     gameExeName: gameExeName);
 
-                if (prepCode == 0)
+                if (prepCode == 0 && prepTracker.Snapshot.NoPipelinesRecorded)
+                {
+                    // Nothing was warmed: not recorded as a warm cache.
+                    TxtLaunchStatus.Text = Strings.Get("Tools_WarmNoPipelines");
+                    TxtLaunchStatus.Foreground = (Brush)FindResource("StatusWarn");
+                }
+                else if (prepCode == 0)
                 {
                     var sha = ConfigStore.ComputeSha256(ProcessRunner.RuntimeExePath(_rootDir));
                     if (sha.Length == 64)
                     {
                         ShaderCache.Record(_rootDir, sha, warmJobs);
                         InitWarmProgress();
-                        PanelPreflight.Refresh(_rootDir, _hw);
+                        RefreshPreflight();
                     }
                 }
                 else
@@ -886,6 +1267,15 @@ public partial class MainWindow : Window
         env["REDHEX_FRAME_TIMES_FILE"] = frameTimesFile;
         WriteSettingsDump(_rootDir, _hw, plan);
 
+        var profileEnvWithoutCustom = EnvCatalog.ResolveLaunchPlan(
+            _rootDir, gameDir, prefs, custom: null, _hw, testVariables: _testVars).Env;
+        var envWithoutLogFiles = new Dictionary<string, string>(env, StringComparer.OrdinalIgnoreCase);
+        envWithoutLogFiles.Remove("REDHEX_LOG_FILE");
+        envWithoutLogFiles.Remove("REDHEX_FRAME_TIMES_FILE");
+        var customDiff = custom.Customized
+            ? RunCardWriter.Diff(profileEnvWithoutCustom, envWithoutLogFiles)
+            : new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         var baseEnv = EnvCatalog.BaseEnv(_rootDir, gameDir, prefs);
         EnvCatalog.ApplyProfile(baseEnv, prefs);
         EnvCatalog.ReassertInvariants(baseEnv);
@@ -919,7 +1309,9 @@ public partial class MainWindow : Window
                 CommitHeadroomGb: Preflight.ReadCommit().Available / (1024.0 * 1024.0 * 1024.0)),
             Preflight: RunCardWriter.RecordPreflight(report, PanelPreflight.OverrideTicked),
             LogFile: logFile,
-            FrameTimesFile: frameTimesFile);
+            FrameTimesFile: frameTimesFile,
+            Customized: custom.Customized,
+            CustomOverridesDiff: customDiff);
 
         try
         {
@@ -970,6 +1362,7 @@ public partial class MainWindow : Window
         finally
         {
             ValidateHomeState();
+            RefreshRecentRuns();
         }
     }
 
@@ -1116,15 +1509,24 @@ public partial class MainWindow : Window
 
             if (code == 0)
             {
-                var sha = ConfigStore.ComputeSha256(ProcessRunner.RuntimeExePath(_rootDir));
-                if (sha.Length == 64)
+                // With no pipeline known nothing was warmed: not recorded as a
+                // warm cache, and not [OK] (QA F6 follow-up).
+                if (finalState.NoPipelinesRecorded)
                 {
-                    ShaderCache.Record(_rootDir, sha, jobs);
-                    TxtWarmOutput.AppendText($"\r\n[OK] {Strings.Get("Cache_WarmDone")}");
+                    TxtWarmOutput.AppendText($"\r\n[WARN] {Strings.Get("Tools_WarmNoPipelines")}");
                 }
                 else
                 {
-                    TxtWarmOutput.AppendText($"\r\n[OK] {Strings.Get("Tools_WarmSuccessNoHash")}");
+                    var sha = ConfigStore.ComputeSha256(ProcessRunner.RuntimeExePath(_rootDir));
+                    if (sha.Length == 64)
+                    {
+                        ShaderCache.Record(_rootDir, sha, jobs);
+                        TxtWarmOutput.AppendText($"\r\n[OK] {Strings.Get("Cache_WarmDone")}");
+                    }
+                    else
+                    {
+                        TxtWarmOutput.AppendText($"\r\n[OK] {Strings.Get("Tools_WarmSuccessNoHash")}");
+                    }
                 }
                 if (finalState.NoPipelinesRecorded)
                 {
@@ -1144,7 +1546,7 @@ public partial class MainWindow : Window
                         : Strings.Get("Tools_WarmDoneSummary", finalState.ProcessedThisRun, Math.Max(1, (int)Math.Round(finalState.ElapsedSeconds)));
                     TxtWarmProgressDetail.Foreground = (Brush)FindResource("StatusOk");
                 }
-                PanelPreflight.Refresh(_rootDir, _hw);
+                RefreshPreflight();
             }
             else
             {
@@ -1260,8 +1662,25 @@ public partial class MainWindow : Window
 
     private void Setting_Hover(object sender, RoutedEventArgs e)
     {
+        if (_pinnedSettingKey != null) return;
         if (sender is FrameworkElement fe && fe.Tag is string key)
             ShowSettingDetails(key);
+    }
+
+    private void Setting_Pin(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string key)
+        {
+            _pinnedSettingKey = key;
+            ShowSettingDetails(key);
+        }
+    }
+
+    private void BtnUnpinDetails_Click(object sender, RoutedEventArgs e)
+    {
+        _pinnedSettingKey = null;
+        BadgeDescPinned.Visibility = Visibility.Collapsed;
+        BtnUnpinDetails.Visibility = Visibility.Collapsed;
     }
 
     private void ShowSettingDetails(string key)
@@ -1284,6 +1703,10 @@ public partial class MainWindow : Window
         BadgeDescImpact.Background = (Brush)FindResource(bgRes);
         BadgeDescImpact.BorderBrush = (Brush)FindResource(borderRes);
 
+        bool pinned = string.Equals(_pinnedSettingKey, key, StringComparison.OrdinalIgnoreCase);
+        BadgeDescPinned.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+        BtnUnpinDetails.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+
         TxtDescTitle.Text = label;
         TxtDescKey.Text = meta.Key;
         TxtDescSummary.Text = summary;
@@ -1293,22 +1716,46 @@ public partial class MainWindow : Window
         int pIdx = Math.Clamp(CmbProfile.SelectedIndex, 0, EnvCatalog.Profiles.Length - 1);
         var profileTitle = Strings.GetOrFallback($"Profile_{EnvCatalog.Profiles[pIdx].Key}_Title", EnvCatalog.Profiles[pIdx].Title);
         var profileEnv = ComputeSelectedProfileEnv(prefs);
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
+        var effectiveEnv = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, prefs, CurrentCustom(), _hw, testVariables: _testVars).Env;
+
         var profileVal = profileEnv.TryGetValue(meta.Key, out var pv) ? (string.IsNullOrEmpty(pv) ? unset : pv) : unset;
+        var effectiveVal = effectiveEnv.TryGetValue(meta.Key, out var ev) ? (string.IsNullOrEmpty(ev) ? unset : ev) : unset;
 
         TxtDescDefault.Text = Strings.Get(
-            "Settings_DetailsProfileValue",
+            "Settings_DetailsProfileEffectiveValue",
             profileTitle,
             profileVal,
-            string.IsNullOrEmpty(meta.DefaultValue) ? unset : meta.DefaultValue,
+            effectiveVal,
             string.Join(", ", meta.AllowedValues.Select(v => string.IsNullOrEmpty(v) ? unset : v)));
+
+        string? warning = null;
+        if (prefs.FrameGen && meta.Key.Equals("REDHEX_ANTILAG2", StringComparison.OrdinalIgnoreCase))
+            warning = Strings.Get("Settings_Warn_AntiLagFg");
+        else if (prefs.FrameGen && meta.Key.Equals("REDHEX_WAITABLE_SWAPCHAIN", StringComparison.OrdinalIgnoreCase))
+            warning = Strings.Get("Settings_Warn_WaitableFg");
+        else if (EnvCatalog.IsShaderCacheSwitch(meta.Key))
+            warning = Strings.Get("Settings_ShaderCacheKeyNote");
+
+        if (!string.IsNullOrEmpty(warning))
+        {
+            TxtDescWarning.Text = warning;
+            BorderDescWarning.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            BorderDescWarning.Visibility = Visibility.Collapsed;
+        }
     }
 
     private static (string ImpactTextKey, string BgRes, string BorderRes, string FgRes) ImpactBadgeResources(string key) =>
         key.ToUpperInvariant() switch
         {
-            "REDHEX_HEAP_RECHECK" or "REDHEX_PIPELINE_WAIT_MS" or "REDHEX_LANE_CORE" or "REDHEX_PORT_CBV"
+            "REDHEX_HEAP_RECHECK" or "REDHEX_PIPELINE_WAIT_MS" or "REDHEX_LANE_CORE" or "REDHEX_PORT_CBV" or "REDHEX_LOD_SCALE"
+                or "REDHEX_ENHANCED_BARRIERS" or "REDHEX_HELPER_WAVES" or "REDHEX_TEST_VRAM_BUDGET_MB"
                 => ("Settings_Impact_Experimental", "StatusErrorBg", "StatusErrorBorder", "StatusError"),
-            "REDHEX_FILE_PHYSICAL" or "REDHEX_PORT_DESCRIPTORS" or "REDHEX_PIPELINE_WORKERS"
+            "REDHEX_FILE_PHYSICAL" or "REDHEX_PORT_DESCRIPTORS" or "REDHEX_PIPELINE_WORKERS" or "REDHEX_WAVE_RANGE"
                 => ("Settings_Impact_High", "StatusWarnBg", "StatusWarnBorder", "StatusWarn"),
             "REDHEX_FRAMEGEN_HUDLESS" or "REDHEX_PANEL" or "REDHEX_PANEL_POS" or "REDHEX_SKIP_INTRO"
                 => ("Settings_Impact_Low", "StatusOkBg", "StatusOkBorder", "StatusOk"),
@@ -1317,11 +1764,63 @@ public partial class MainWindow : Window
 
     private Dictionary<string, string> ComputeSelectedProfileEnv(LauncherPrefs prefs)
     {
-        var gameDir = File.Exists(TxtHomeGameExe.Text) ? (Path.GetDirectoryName(TxtHomeGameExe.Text) ?? "") : "";
-        var env = EnvCatalog.BaseEnv(_rootDir, gameDir, prefs);
-        EnvCatalog.ApplyProfile(env, prefs);
-        EnvCatalog.ReassertInvariants(env);
-        return env;
+        var resolved = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolved) ? (Path.GetDirectoryName(resolved) ?? "") : "";
+        return EnvCatalog.ResolveProfileBaseline(_rootDir, gameDir, prefs, _hw);
+    }
+
+    private void UpdateCustomAutoLabels(Dictionary<string, string> baseEnv)
+    {
+        static void SetAutoLabel(ComboBox box, string tag, string effective)
+        {
+            foreach (var item in box.Items.OfType<ComboBoxItem>())
+            {
+                if (string.Equals(item.Tag?.ToString() ?? "", tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    item.Content = Strings.Get("Settings_ProfileValue", effective);
+                    return;
+                }
+            }
+        }
+
+        string BoolLabel(string key, bool def) =>
+            Strings.Get(EnvVal(baseEnv, key, def ? "1" : "0") == "1" ? "Settings_StateOnShort" : "Settings_StateOffShort");
+
+        var unset = Strings.Get("Settings_UnsetValue");
+
+        SetAutoLabel(CmbCustVsync, "", BoolLabel("REDHEX_VSYNC", false));
+        SetAutoLabel(CmbCustTearing, "", BoolLabel("REDHEX_ALLOW_TEARING", true));
+        SetAutoLabel(CmbCustHudless, "", BoolLabel("REDHEX_FRAMEGEN_HUDLESS", true));
+        SetAutoLabel(CmbCustAntiLag2, "", BoolLabel("REDHEX_ANTILAG2", false));
+        var waitableEff = EnvVal(baseEnv, "REDHEX_WAITABLE_SWAPCHAIN", "");
+        SetAutoLabel(CmbCustWaitable, "", string.IsNullOrEmpty(waitableEff) ? unset : waitableEff);
+        SetAutoLabel(CmbCustCorner, "", EnvVal(baseEnv, "REDHEX_PANEL_POS", "top-right"));
+        SetAutoLabel(CmbCustFilePhys, "auto", EnvVal(baseEnv, "REDHEX_FILE_PHYSICAL", "0"));
+        var keepFreeEff = EnvVal(baseEnv, "REDHEX_TEXTURE_KEEP_FREE_MB", "");
+        SetAutoLabel(CmbCustKeepFree, "", string.IsNullOrEmpty(keepFreeEff) ? Strings.Get("Settings_KeepFree_AutoFloor") : keepFreeEff);
+        SetAutoLabel(CmbCustPipeWorkers, "", EnvVal(baseEnv, "REDHEX_PIPELINE_WORKERS", "4"));
+        SetAutoLabel(CmbCustThinThreads, "", EnvVal(baseEnv, "REDHEX_THIN_THREADS", "4"));
+        SetAutoLabel(CmbCustJoinParts, "", EnvVal(baseEnv, "REDHEX_JOIN_PARTS", "16"));
+        SetAutoLabel(CmbCustSubmit, "", EnvVal(baseEnv, "REDHEX_SUBMIT_FRAMES", "2"));
+        SetAutoLabel(CmbCustHelperPrio, "", BoolLabel("REDHEX_HELPER_PRIORITY", true));
+        SetAutoLabel(CmbCustPortDesc, "", BoolLabel("REDHEX_PORT_DESCRIPTORS", true));
+
+        SetAutoLabel(CmbCustTightAlign, "", BoolLabel("REDHEX_TIGHT_ALIGNMENT", false));
+        SetAutoLabel(CmbCustEnhancedBarriers, "", BoolLabel("REDHEX_ENHANCED_BARRIERS", false));
+        SetAutoLabel(CmbCustConstRing, "", BoolLabel("REDHEX_CONST_RING_UPLOAD", false));
+        SetAutoLabel(CmbCustRootFirst, "", BoolLabel("REDHEX_ROOT_CONSTANTS_FIRST", true));
+        SetAutoLabel(CmbCustWaveRange, "", BoolLabel("REDHEX_WAVE_RANGE", true));
+        SetAutoLabel(CmbCustHelperWaves, "", BoolLabel("REDHEX_HELPER_WAVES", false));
+
+        var heapEff = EnvVal(baseEnv, "REDHEX_HEAP_RECHECK", "1") != "0";
+        SetAutoLabel(CmbCustHeapRecheck, "", Strings.Get(heapEff ? "Settings_StateOnShort" : "Settings_StateOffShort"));
+        var waitEff = EnvVal(baseEnv, "REDHEX_PIPELINE_WAIT_MS", "");
+        SetAutoLabel(CmbCustPipeWait, "", string.IsNullOrEmpty(waitEff) ? "500 ms" : waitEff);
+        SetAutoLabel(CmbCustLaneCore, "", BoolLabel("REDHEX_LANE_CORE", false));
+        var cbvEff = EnvVal(baseEnv, "REDHEX_PORT_CBV_PLACE", "0") == "1" && EnvVal(baseEnv, "REDHEX_PORT_CBV_SHADOW", "0") == "2";
+        SetAutoLabel(CmbCustCbv, "", Strings.Get(cbvEff ? "Settings_StateOnShort" : "Settings_StateOffShort"));
+        var testVramEff = EnvVal(baseEnv, "REDHEX_TEST_VRAM_BUDGET_MB", "");
+        SetAutoLabel(CmbCustTestVram, "", string.IsNullOrEmpty(testVramEff) ? unset : testVramEff);
     }
 
     private void RefreshCustomDiffIndicators()
@@ -1330,58 +1829,150 @@ public partial class MainWindow : Window
         int pIdx = Math.Clamp(CmbProfile.SelectedIndex, 0, EnvCatalog.Profiles.Length - 1);
         var profileTitle = Strings.GetOrFallback($"Profile_{EnvCatalog.Profiles[pIdx].Key}_Title", EnvCatalog.Profiles[pIdx].Title);
         var baseEnv = ComputeSelectedProfileEnv(prefs);
+        UpdateCustomAutoLabels(baseEnv);
 
-        static string EnvVal(Dictionary<string, string> env, string key, string fallback) =>
-            env.TryGetValue(key, out var val) ? val : fallback;
-
-        var checks = new (bool Differs, Border Badge)[]
+        static bool ComboOverridden(ComboBox box, string inheritTag = "")
         {
-            ((ChkCustVsync.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_VSYNC", "0") == "1"), ModVsync),
-            ((ChkCustTearing.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_ALLOW_TEARING", "1") == "1"), ModTearing),
-            ((ChkCustHudless.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_FRAMEGEN_HUDLESS", "1") == "1"), ModHudless),
-            ((ChkCustOverlay.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_PANEL", "1") == "1"), ModOverlay),
-            (!string.Equals(ComboValue(CmbCustCorner, "top-right"), EnvVal(baseEnv, "REDHEX_PANEL_POS", "top-right"), StringComparison.OrdinalIgnoreCase), ModCorner),
-            (!string.Equals(ComboValue(CmbCustFilePhys, "auto"), EnvVal(baseEnv, "REDHEX_FILE_PHYSICAL", "auto"), StringComparison.OrdinalIgnoreCase), ModFilePhys),
-            (!string.Equals(ComboValue(CmbCustPipeWorkers, "4"), EnvVal(baseEnv, "REDHEX_PIPELINE_WORKERS", "4"), StringComparison.OrdinalIgnoreCase), ModPipeWorkers),
-            (!string.Equals(ComboValue(CmbCustThinThreads, "4"), EnvVal(baseEnv, "REDHEX_THIN_THREADS", "4"), StringComparison.OrdinalIgnoreCase), ModThinThreads),
-            (!string.Equals(ComboValue(CmbCustJoinParts, "16"), EnvVal(baseEnv, "REDHEX_JOIN_PARTS", "16"), StringComparison.OrdinalIgnoreCase), ModJoinParts),
-            (!string.Equals(ComboValue(CmbCustSubmit, "2"), EnvVal(baseEnv, "REDHEX_SUBMIT_FRAMES", "2"), StringComparison.OrdinalIgnoreCase), ModSubmit),
-            ((ChkCustHelperPrio.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_HELPER_PRIORITY", "1") == "1"), ModHelperPrio),
-            ((ChkCustPortDesc.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_PORT_DESCRIPTORS", "1") == "1"), ModPortDesc),
-            ((ChkCustHeapRecheck.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_HEAP_RECHECK", "1") != "0"), ModHeapRecheck),
-            (!string.Equals(ComboValue(CmbCustPipeWait, ""), EnvVal(baseEnv, "REDHEX_PIPELINE_WAIT_MS", ""), StringComparison.OrdinalIgnoreCase), ModPipeWait),
-            ((ChkCustLaneCore.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_LANE_CORE", "0") == "1"), ModLaneCore),
-            ((ChkCustCbv.IsChecked == true) != (EnvVal(baseEnv, "REDHEX_PORT_CBV", "0") == "1"), ModCbv),
+            var tag = ComboValue(box, inheritTag);
+            return !string.Equals(tag, inheritTag, StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool ComboDiffers(ComboBox box, string envVal, string inheritTag = "")
+        {
+            var tag = ComboValue(box, inheritTag);
+            return !string.Equals(tag, inheritTag, StringComparison.OrdinalIgnoreCase) &&
+                   !string.Equals(tag, envVal, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var rows = new (string Tab, bool Differs, bool Overridden, Border Badge, Button ResetBtn)[]
+        {
+            ("General", ComboDiffers(CmbCustVsync, EnvVal(baseEnv, "REDHEX_VSYNC", "0")), ComboOverridden(CmbCustVsync), ModVsync, ResetVsync),
+            ("General", ComboDiffers(CmbCustTearing, EnvVal(baseEnv, "REDHEX_ALLOW_TEARING", "1")), ComboOverridden(CmbCustTearing), ModTearing, ResetTearing),
+            ("General", ComboDiffers(CmbCustHudless, EnvVal(baseEnv, "REDHEX_FRAMEGEN_HUDLESS", "1")), ComboOverridden(CmbCustHudless), ModHudless, ResetHudless),
+            ("General", ComboDiffers(CmbCustAntiLag2, EnvVal(baseEnv, "REDHEX_ANTILAG2", "0")), ComboOverridden(CmbCustAntiLag2), ModAntiLag2, ResetAntiLag2),
+            ("General", ComboDiffers(CmbCustWaitable, EnvVal(baseEnv, "REDHEX_WAITABLE_SWAPCHAIN", "")), ComboOverridden(CmbCustWaitable), ModWaitable, ResetWaitable),
+            ("General", ComboDiffers(CmbCustCorner, EnvVal(baseEnv, "REDHEX_PANEL_POS", "top-right")), ComboOverridden(CmbCustCorner), ModCorner, ResetCorner),
+
+            ("CpuMem", ComboDiffers(CmbCustFilePhys, EnvVal(baseEnv, "REDHEX_FILE_PHYSICAL", "0"), "auto"), ComboOverridden(CmbCustFilePhys, "auto"), ModFilePhys, ResetFilePhys),
+            ("CpuMem", ComboDiffers(CmbCustKeepFree, EnvVal(baseEnv, "REDHEX_TEXTURE_KEEP_FREE_MB", "")), ComboOverridden(CmbCustKeepFree), ModKeepFree, ResetKeepFree),
+            ("CpuMem", ComboDiffers(CmbCustPipeWorkers, EnvVal(baseEnv, "REDHEX_PIPELINE_WORKERS", "4")), ComboOverridden(CmbCustPipeWorkers), ModPipeWorkers, ResetPipeWorkers),
+            ("CpuMem", ComboDiffers(CmbCustThinThreads, EnvVal(baseEnv, "REDHEX_THIN_THREADS", "4")), ComboOverridden(CmbCustThinThreads), ModThinThreads, ResetThinThreads),
+            ("CpuMem", ComboDiffers(CmbCustJoinParts, EnvVal(baseEnv, "REDHEX_JOIN_PARTS", "16")), ComboOverridden(CmbCustJoinParts), ModJoinParts, ResetJoinParts),
+            ("CpuMem", ComboDiffers(CmbCustSubmit, EnvVal(baseEnv, "REDHEX_SUBMIT_FRAMES", "2")), ComboOverridden(CmbCustSubmit), ModSubmit, ResetSubmit),
+            ("CpuMem", ComboDiffers(CmbCustHelperPrio, EnvVal(baseEnv, "REDHEX_HELPER_PRIORITY", "1")), ComboOverridden(CmbCustHelperPrio), ModHelperPrio, ResetHelperPrio),
+            ("CpuMem", ComboDiffers(CmbCustPortDesc, EnvVal(baseEnv, "REDHEX_PORT_DESCRIPTORS", "1")), ComboOverridden(CmbCustPortDesc), ModPortDesc, ResetPortDesc),
+
+            ("Rdna4", ComboDiffers(CmbCustTightAlign, EnvVal(baseEnv, "REDHEX_TIGHT_ALIGNMENT", "0")), ComboOverridden(CmbCustTightAlign), ModTightAlign, ResetTightAlign),
+            ("Rdna4", ComboDiffers(CmbCustEnhancedBarriers, EnvVal(baseEnv, "REDHEX_ENHANCED_BARRIERS", "0")), ComboOverridden(CmbCustEnhancedBarriers), ModEnhancedBarriers, ResetEnhancedBarriers),
+            ("Rdna4", ComboDiffers(CmbCustConstRing, EnvVal(baseEnv, "REDHEX_CONST_RING_UPLOAD", "0")), ComboOverridden(CmbCustConstRing), ModConstRing, ResetConstRing),
+            ("Rdna4", ComboDiffers(CmbCustRootFirst, EnvVal(baseEnv, "REDHEX_ROOT_CONSTANTS_FIRST", "1")), ComboOverridden(CmbCustRootFirst), ModRootFirst, ResetRootFirst),
+            ("Rdna4", ComboDiffers(CmbCustWaveRange, EnvVal(baseEnv, "REDHEX_WAVE_RANGE", "1")), ComboOverridden(CmbCustWaveRange), ModWaveRange, ResetWaveRange),
+            ("Rdna4", ComboDiffers(CmbCustHelperWaves, EnvVal(baseEnv, "REDHEX_HELPER_WAVES", "0")), ComboOverridden(CmbCustHelperWaves), ModHelperWaves, ResetHelperWaves),
+            ("Rdna4", ComboDiffers(CmbCustHeapRecheck, EnvVal(baseEnv, "REDHEX_HEAP_RECHECK", "1") != "0" ? "1" : "0"), ComboOverridden(CmbCustHeapRecheck), ModHeapRecheck, ResetHeapRecheck),
+            ("Rdna4", ComboDiffers(CmbCustPipeWait, EnvVal(baseEnv, "REDHEX_PIPELINE_WAIT_MS", "")), ComboOverridden(CmbCustPipeWait), ModPipeWait, ResetPipeWait),
+            ("Rdna4", ComboDiffers(CmbCustLaneCore, EnvVal(baseEnv, "REDHEX_LANE_CORE", "0")), ComboOverridden(CmbCustLaneCore), ModLaneCore, ResetLaneCore),
+            ("Rdna4", ComboDiffers(CmbCustCbv, (EnvVal(baseEnv, "REDHEX_PORT_CBV_PLACE", "0") == "1" && EnvVal(baseEnv, "REDHEX_PORT_CBV_SHADOW", "0") == "2") ? "1" : "0"), ComboOverridden(CmbCustCbv), ModCbv, ResetCbv),
+            ("Rdna4", !string.IsNullOrEmpty((TxtCustLodScale.Text ?? "").Trim()) && !string.Equals((TxtCustLodScale.Text ?? "").Trim(), EnvVal(baseEnv, "REDHEX_LOD_SCALE", ""), StringComparison.OrdinalIgnoreCase), !string.IsNullOrEmpty((TxtCustLodScale.Text ?? "").Trim()), ModLodScale, ResetLodScale),
+
+            ("Qa", ComboDiffers(CmbCustTestVram, EnvVal(baseEnv, "REDHEX_TEST_VRAM_BUDGET_MB", "")), ComboOverridden(CmbCustTestVram), ModTestVram, ResetTestVram),
         };
 
         int diffCount = 0;
-        foreach (var (differs, badge) in checks)
+        int overriddenCount = 0;
+        var tabCounts = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            if (differs) diffCount++;
+            ["General"] = 0,
+            ["CpuMem"] = 0,
+            ["Rdna4"] = 0,
+            ["Qa"] = _testVars.Count(v => v.Enabled)
+        };
+
+        foreach (var (tab, differs, overridden, badge, resetBtn) in rows)
+        {
+            if (differs)
+            {
+                diffCount++;
+                tabCounts[tab]++;
+            }
+            if (overridden) overriddenCount++;
             badge.Visibility = differs ? Visibility.Visible : Visibility.Collapsed;
+            resetBtn.Visibility = overridden ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        if (ChkCustomEnable.IsChecked != true)
+        int enabledTestVars = _testVars.Count(v => v.Enabled);
+        int totalActiveDiffs = diffCount + enabledTestVars;
+
+        TxtTabGeneral.Text = tabCounts["General"] > 0 ? $"{Strings.Get("Settings_Tab_General")} ({tabCounts["General"]})" : Strings.Get("Settings_Tab_General");
+        TxtTabCpuMem.Text = tabCounts["CpuMem"] > 0 ? $"{Strings.Get("Settings_Tab_CpuMem")} ({tabCounts["CpuMem"]})" : Strings.Get("Settings_Tab_CpuMem");
+        TxtTabRdna4.Text = tabCounts["Rdna4"] > 0 ? $"{Strings.Get("Settings_Tab_Rdna4")} ({tabCounts["Rdna4"]})" : Strings.Get("Settings_Tab_Rdna4");
+        TxtTabQa.Text = tabCounts["Qa"] > 0 ? $"{Strings.Get("Settings_Tab_Qa")} ({tabCounts["Qa"]})" : Strings.Get("Settings_Tab_Qa");
+
+        _firstOverrideTab = tabCounts.FirstOrDefault(kv => kv.Value > 0).Key ?? "General";
+
+        // Inline conflict warnings for FrameGen vs Anti-Lag 2 / Waitable Swapchain
+        var antiLagTag = ComboValue(CmbCustAntiLag2, "");
+        bool antiLagOn = antiLagTag == "1" || (antiLagTag == "" && EnvVal(baseEnv, "REDHEX_ANTILAG2", "0") == "1");
+        TxtWarnAntiLagFg.Visibility = prefs.FrameGen && antiLagOn ? Visibility.Visible : Visibility.Collapsed;
+
+        var waitableTag = ComboValue(CmbCustWaitable, "");
+        bool waitableOn = !string.IsNullOrEmpty(waitableTag) || !string.IsNullOrEmpty(EnvVal(baseEnv, "REDHEX_WAITABLE_SWAPCHAIN", ""));
+        TxtWarnWaitableFg.Visibility = prefs.FrameGen && waitableOn ? Visibility.Visible : Visibility.Collapsed;
+
+        BtnResetCustom.IsEnabled = overriddenCount > 0;
+
+        string diffChipText;
+        if (totalActiveDiffs == 0)
         {
-            TxtProfileDiff.Text = Strings.Get("Settings_DiffInactive", profileTitle);
-            TxtProfileDiff.Foreground = (Brush)FindResource("TextMuted");
-            ChipProfileDiff.Background = (Brush)FindResource("BgControl");
-            ChipProfileDiff.BorderBrush = (Brush)FindResource("BorderBrush");
-        }
-        else if (diffCount == 0)
-        {
-            TxtProfileDiff.Text = Strings.Get("Settings_DiffMatchesProfile", profileTitle);
+            diffChipText = Strings.Get("Settings_DiffMatchesProfile", profileTitle);
+            TxtProfileDiff.Text = diffChipText;
             TxtProfileDiff.Foreground = (Brush)FindResource("StatusOk");
             ChipProfileDiff.Background = (Brush)FindResource("StatusOkBg");
             ChipProfileDiff.BorderBrush = (Brush)FindResource("StatusOkBorder");
         }
         else
         {
-            TxtProfileDiff.Text = Strings.Get("Settings_DiffOverridesCount", diffCount, profileTitle);
+            diffChipText = Strings.Get("Settings_DiffOverridesCount", totalActiveDiffs, profileTitle);
+            TxtProfileDiff.Text = diffChipText;
             TxtProfileDiff.Foreground = (Brush)FindResource("StatusWarn");
             ChipProfileDiff.Background = (Brush)FindResource("StatusWarnBg");
             ChipProfileDiff.BorderBrush = (Brush)FindResource("StatusWarnBorder");
         }
+
+        TxtSettingsCascade.Text = Strings.Get(
+            "Settings_CascadeSummary",
+            profileTitle,
+            _hw.PrimaryGpu,
+            _hw.VramGb,
+            _hw.RamGb,
+            _hw.LogicalCores,
+            diffChipText);
+
+        // Home hero summary pill for overrides / QA cap
+        var testVramStr = ComboValue(CmbCustTestVram, "");
+        if (int.TryParse(testVramStr, out var capMb) && capMb > 0)
+        {
+            _firstOverrideTab = "Qa";
+            TxtSummaryOverrides.Text = Strings.Get("Home_SummaryQaCap", capMb);
+            TxtSummaryOverrides.Foreground = (Brush)FindResource("StatusError");
+            BtnSummaryOverrides.Background = (Brush)FindResource("StatusErrorBg");
+            BtnSummaryOverrides.BorderBrush = (Brush)FindResource("StatusErrorBorder");
+            BtnSummaryOverrides.Visibility = Visibility.Visible;
+        }
+        else if (totalActiveDiffs > 0)
+        {
+            TxtSummaryOverrides.Text = Strings.Get("Home_SummaryOverrides", totalActiveDiffs);
+            TxtSummaryOverrides.Foreground = (Brush)FindResource("StatusWarn");
+            BtnSummaryOverrides.Background = (Brush)FindResource("StatusWarnBg");
+            BtnSummaryOverrides.BorderBrush = (Brush)FindResource("StatusWarnBorder");
+            BtnSummaryOverrides.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            BtnSummaryOverrides.Visibility = Visibility.Collapsed;
+        }
+
+        if (!string.IsNullOrEmpty(_pinnedSettingKey))
+            ShowSettingDetails(_pinnedSettingKey);
     }
 
     private void BtnSaveJson_Click(object sender, RoutedEventArgs e)
@@ -1394,28 +1985,41 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyCustomToControls(CustomOverrides loaded, bool customized)
+    private void ApplyCustomToControls(CustomOverrides loaded)
     {
+        var baseEnv = ComputeSelectedProfileEnv(CurrentPrefs());
+        bool Has(string field) => loaded.SetFields == null || loaded.SetFields.Contains(field);
+
         _loadingUi = true;
         try
         {
-            ChkCustomEnable.IsChecked = customized;
-            ChkCustVsync.IsChecked = loaded.VSync;
-            ChkCustTearing.IsChecked = loaded.AllowTearing;
-            ChkCustHudless.IsChecked = loaded.HudlessFg;
-            ChkCustOverlay.IsChecked = loaded.OverlayEnabled;
-            SelectComboValue(CmbCustCorner, loaded.OverlayCorner);
-            SelectComboValue(CmbCustFilePhys, loaded.FilePhysical);
-            SelectComboValue(CmbCustPipeWorkers, loaded.PipelineWorkers.ToString());
-            SelectComboValue(CmbCustThinThreads, loaded.ThinThreads.ToString());
-            SelectComboValue(CmbCustJoinParts, loaded.JoinParts.ToString());
-            SelectComboValue(CmbCustSubmit, loaded.SubmitFrames.ToString());
-            ChkCustHelperPrio.IsChecked = loaded.HelperPriority;
-            ChkCustPortDesc.IsChecked = loaded.PortDescriptors;
-            ChkCustHeapRecheck.IsChecked = loaded.HeapRecheck;
-            ChkCustLaneCore.IsChecked = loaded.LaneCore;
-            SelectComboValue(CmbCustPipeWait, loaded.PipelineWaitMs?.ToString() ?? "");
-            ChkCustCbv.IsChecked = loaded.ExperimentalCbv;
+            UpdateCustomAutoLabels(baseEnv);
+            SelectComboValue(CmbCustVsync, Has(nameof(CustomOverrides.VSync)) ? (loaded.VSync ? "1" : "0") : "");
+            SelectComboValue(CmbCustTearing, Has(nameof(CustomOverrides.AllowTearing)) ? (loaded.AllowTearing ? "1" : "0") : "");
+            SelectComboValue(CmbCustHudless, Has(nameof(CustomOverrides.HudlessFg)) ? (loaded.HudlessFg ? "1" : "0") : "");
+            SelectComboValue(CmbCustAntiLag2, Has(nameof(CustomOverrides.AntiLag2)) ? (loaded.AntiLag2 ? "1" : "0") : "");
+            SelectComboValue(CmbCustWaitable, Has(nameof(CustomOverrides.WaitableSwapchain)) ? (loaded.WaitableSwapchain?.ToString() ?? "") : "");
+            SelectComboValue(CmbCustCorner, Has(nameof(CustomOverrides.OverlayCorner)) ? loaded.OverlayCorner : "");
+            SelectComboValue(CmbCustFilePhys, Has(nameof(CustomOverrides.FilePhysical)) ? loaded.FilePhysical : "auto");
+            SelectComboValue(CmbCustKeepFree, Has(nameof(CustomOverrides.TextureKeepFreeMb)) ? (loaded.TextureKeepFreeMb?.ToString() ?? "") : "");
+            SelectComboValue(CmbCustPipeWorkers, Has(nameof(CustomOverrides.PipelineWorkers)) ? loaded.PipelineWorkers.ToString() : "");
+            SelectComboValue(CmbCustThinThreads, Has(nameof(CustomOverrides.ThinThreads)) ? loaded.ThinThreads.ToString() : "");
+            SelectComboValue(CmbCustJoinParts, Has(nameof(CustomOverrides.JoinParts)) ? loaded.JoinParts.ToString() : "");
+            SelectComboValue(CmbCustSubmit, Has(nameof(CustomOverrides.SubmitFrames)) ? loaded.SubmitFrames.ToString() : "");
+            SelectComboValue(CmbCustHelperPrio, Has(nameof(CustomOverrides.HelperPriority)) ? (loaded.HelperPriority ? "1" : "0") : "");
+            SelectComboValue(CmbCustPortDesc, Has(nameof(CustomOverrides.PortDescriptors)) ? (loaded.PortDescriptors ? "1" : "0") : "");
+            SelectComboValue(CmbCustTightAlign, Has(nameof(CustomOverrides.TightAlignment)) ? (loaded.TightAlignment ? "1" : "0") : "");
+            SelectComboValue(CmbCustEnhancedBarriers, Has(nameof(CustomOverrides.EnhancedBarriers)) ? (loaded.EnhancedBarriers ? "1" : "0") : "");
+            SelectComboValue(CmbCustConstRing, Has(nameof(CustomOverrides.ConstRingUpload)) ? (loaded.ConstRingUpload ? "1" : "0") : "");
+            SelectComboValue(CmbCustRootFirst, Has(nameof(CustomOverrides.RootConstantsFirst)) ? (loaded.RootConstantsFirst ? "1" : "0") : "");
+            SelectComboValue(CmbCustWaveRange, Has(nameof(CustomOverrides.WaveRange)) ? (loaded.WaveRange ? "1" : "0") : "");
+            SelectComboValue(CmbCustHelperWaves, Has(nameof(CustomOverrides.HelperWaves)) ? (loaded.HelperWaves ? "1" : "0") : "");
+            SelectComboValue(CmbCustHeapRecheck, Has(nameof(CustomOverrides.HeapRecheck)) ? (loaded.HeapRecheck ? "1" : "0") : "");
+            SelectComboValue(CmbCustPipeWait, Has(nameof(CustomOverrides.PipelineWaitMs)) ? (loaded.PipelineWaitMs?.ToString() ?? "") : "");
+            SelectComboValue(CmbCustLaneCore, Has(nameof(CustomOverrides.LaneCore)) ? (loaded.LaneCore ? "1" : "0") : "");
+            SelectComboValue(CmbCustCbv, Has(nameof(CustomOverrides.ExperimentalCbv)) ? (loaded.ExperimentalCbv ? "1" : "0") : "");
+            TxtCustLodScale.Text = Has(nameof(CustomOverrides.LodScale)) ? (loaded.LodScale ?? "") : "";
+            SelectComboValue(CmbCustTestVram, Has(nameof(CustomOverrides.TestVramBudgetMb)) ? (loaded.TestVramBudgetMb?.ToString() ?? "") : "");
         }
         finally
         {
@@ -1423,31 +2027,40 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SyncCustomControlsToProfile(LauncherPrefs prefs, bool customized)
+    private void SyncCustomControlsToProfile(LauncherPrefs prefs)
     {
         var env = ComputeSelectedProfileEnv(prefs);
-        static string GetEnv(Dictionary<string, string> e, string k, string def) => e.TryGetValue(k, out var v) ? v : def;
 
         _loadingUi = true;
         try
         {
-            ChkCustomEnable.IsChecked = customized;
-            ChkCustVsync.IsChecked = GetEnv(env, "REDHEX_VSYNC", "0") == "1";
-            ChkCustTearing.IsChecked = GetEnv(env, "REDHEX_ALLOW_TEARING", "1") == "1";
-            ChkCustHudless.IsChecked = GetEnv(env, "REDHEX_FRAMEGEN_HUDLESS", "1") == "1";
-            ChkCustOverlay.IsChecked = GetEnv(env, "REDHEX_PANEL", "1") == "1";
-            SelectComboValue(CmbCustCorner, GetEnv(env, "REDHEX_PANEL_POS", "top-right"));
-            SelectComboValue(CmbCustFilePhys, GetEnv(env, "REDHEX_FILE_PHYSICAL", "auto"));
-            SelectComboValue(CmbCustPipeWorkers, GetEnv(env, "REDHEX_PIPELINE_WORKERS", "4"));
-            SelectComboValue(CmbCustThinThreads, GetEnv(env, "REDHEX_THIN_THREADS", "4"));
-            SelectComboValue(CmbCustJoinParts, GetEnv(env, "REDHEX_JOIN_PARTS", "16"));
-            SelectComboValue(CmbCustSubmit, GetEnv(env, "REDHEX_SUBMIT_FRAMES", "2"));
-            ChkCustHelperPrio.IsChecked = GetEnv(env, "REDHEX_HELPER_PRIORITY", "1") == "1";
-            ChkCustPortDesc.IsChecked = GetEnv(env, "REDHEX_PORT_DESCRIPTORS", "1") == "1";
-            ChkCustHeapRecheck.IsChecked = GetEnv(env, "REDHEX_HEAP_RECHECK", "1") != "0";
-            ChkCustLaneCore.IsChecked = GetEnv(env, "REDHEX_LANE_CORE", "0") == "1";
-            SelectComboValue(CmbCustPipeWait, GetEnv(env, "REDHEX_PIPELINE_WAIT_MS", ""));
-            ChkCustCbv.IsChecked = GetEnv(env, "REDHEX_PORT_CBV", "0") == "1";
+            UpdateCustomAutoLabels(env);
+            SelectComboValue(CmbCustVsync, "");
+            SelectComboValue(CmbCustTearing, "");
+            SelectComboValue(CmbCustHudless, "");
+            SelectComboValue(CmbCustAntiLag2, "");
+            SelectComboValue(CmbCustWaitable, "");
+            SelectComboValue(CmbCustCorner, "");
+            SelectComboValue(CmbCustFilePhys, "auto");
+            SelectComboValue(CmbCustKeepFree, "");
+            SelectComboValue(CmbCustPipeWorkers, "");
+            SelectComboValue(CmbCustThinThreads, "");
+            SelectComboValue(CmbCustJoinParts, "");
+            SelectComboValue(CmbCustSubmit, "");
+            SelectComboValue(CmbCustHelperPrio, "");
+            SelectComboValue(CmbCustPortDesc, "");
+            SelectComboValue(CmbCustTightAlign, "");
+            SelectComboValue(CmbCustEnhancedBarriers, "");
+            SelectComboValue(CmbCustConstRing, "");
+            SelectComboValue(CmbCustRootFirst, "");
+            SelectComboValue(CmbCustWaveRange, "");
+            SelectComboValue(CmbCustHelperWaves, "");
+            SelectComboValue(CmbCustHeapRecheck, "");
+            SelectComboValue(CmbCustPipeWait, "");
+            SelectComboValue(CmbCustLaneCore, "");
+            SelectComboValue(CmbCustCbv, "");
+            TxtCustLodScale.Text = "";
+            SelectComboValue(CmbCustTestVram, "");
         }
         finally
         {
@@ -1457,26 +2070,37 @@ public partial class MainWindow : Window
 
     private void RefreshEffectiveEnvPreview()
     {
-        if (TxtEnvPreview == null || TxtExtraSwitchesWarning == null) return;
+        if (TxtEnvPreview == null) return;
         var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
         var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
-        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, CurrentPrefs(), CurrentCustom(), _hw, testVariables: _testVars);
-
-        if (plan.InvalidExtraTokens.Count > 0)
-        {
-            TxtExtraSwitchesWarning.Text = Strings.Get("Settings_ExtraSwitchesInvalid", string.Join(", ", plan.InvalidExtraTokens));
-            TxtExtraSwitchesWarning.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            TxtExtraSwitchesWarning.Visibility = Visibility.Collapsed;
-        }
+        var prefs = CurrentPrefs();
+        var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, prefs, CurrentCustom(), _hw, testVariables: _testVars);
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"\"{ProcessRunner.RuntimeExePath(_rootDir)}\" run --console {plan.Console} \"{resolvedExe}\" --execute");
         sb.AppendLine();
-        foreach (var kv in plan.Env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
-            sb.AppendLine($"{kv.Key}={kv.Value}");
+
+        if (!_previewFullEnv)
+        {
+            var baseline = ComputeSelectedProfileEnv(prefs);
+            var diff = RunCardWriter.Diff(baseline, plan.Env);
+            if (diff.Count == 0)
+            {
+                int pIdx = Math.Clamp(CmbProfile.SelectedIndex, 0, EnvCatalog.Profiles.Length - 1);
+                var profileTitle = Strings.GetOrFallback($"Profile_{EnvCatalog.Profiles[pIdx].Key}_Title", EnvCatalog.Profiles[pIdx].Title);
+                sb.AppendLine(Strings.Get("Settings_PreviewNoDiff", profileTitle));
+            }
+            else
+            {
+                foreach (var kv in diff)
+                    sb.AppendLine($"{kv.Key}={kv.Value}");
+            }
+        }
+        else
+        {
+            foreach (var kv in plan.Env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                sb.AppendLine($"{kv.Key}={kv.Value}");
+        }
         TxtEnvPreview.Text = sb.ToString();
     }
 
@@ -1488,9 +2112,10 @@ public partial class MainWindow : Window
         {
             var loaded = EnvCatalog.LoadCustomJson(dlg.FileName);
             if (loaded == null) return;
-            ApplyCustomToControls(loaded, customized: true);
+            ApplyCustomToControls(loaded);
             SaveCustomQuietly();
             RefreshCustomDiffIndicators();
+            UpdateHomeSummary();
             RefreshEffectiveEnvPreview();
         }
         catch (Exception ex)
@@ -1528,10 +2153,13 @@ public partial class MainWindow : Window
 
     private void BtnResetCustom_Click(object sender, RoutedEventArgs e)
     {
-        SyncCustomControlsToProfile(CurrentPrefs(), customized: false);
+        SyncCustomControlsToProfile(CurrentPrefs());
+        RefreshUserPresetsCombo();
         SaveCustomQuietly();
         RefreshCustomDiffIndicators();
+        UpdateHomeSummary();
         RefreshEffectiveEnvPreview();
+        if (IsLoaded) RefreshPreflight();
     }
 
     private void InitStorageCard()
@@ -1571,7 +2199,7 @@ public partial class MainWindow : Window
             StoragePaths.Save(_rootDir, cacheDir, dataDir);
             ShowStoragePaths();
             SetStorageStatus(Strings.Get("Storage_Saved"), ok: true);
-            PanelPreflight.Refresh(_rootDir, _hw);
+            RefreshPreflight();
             ValidateHomeState();
         }
         catch (Exception ex)
@@ -1621,7 +2249,7 @@ public partial class MainWindow : Window
         if (res.Ok)
         {
             InitWarmProgress();
-            PanelPreflight.Refresh(_rootDir, _hw);
+            RefreshPreflight();
         }
         MessageBox.Show(this, res.Message, "RedHex",
             MessageBoxButton.OK, res.Ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
@@ -1770,9 +2398,110 @@ public partial class MainWindow : Window
     private void SmokeConfig_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingUi) return;
+        UpdateSmokeNotices();
+    }
+
+    private void SmokeExtra_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingUi) return;
+        UpdateSmokeNotices();
+    }
+
+    private void UpdateSmokeNotices()
+    {
         var a = SmokeConfig(CmbSmokeProfileA, ChkSmokeFrameGenA, TxtSmokeExtraA);
         var b = SmokeConfig(CmbSmokeProfileB, ChkSmokeFrameGenB, TxtSmokeExtraB);
         TxtSmokeFgNotice.Visibility = AbRunner.FrameGenDiffers(a, b) ? Visibility.Visible : Visibility.Collapsed;
+        TxtSmokeShaderNotice.Visibility = SmokePresets.ShaderCacheKeysDiffer(TxtSmokeExtraA.Text, TxtSmokeExtraB.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void CmbSmokeScenario_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingUi) return;
+        var key = ComboValue(CmbSmokeScenario, "");
+        var scenario = SmokePresets.All.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (scenario == null) return;
+        if (scenario.UsesCurrentSettings)
+        {
+            ApplyCurrentSettingsToSmokeB();
+            return;
+        }
+        if (scenario.Key == "manual") return;
+
+        int idxA = Math.Max(0, Array.FindIndex(EnvCatalog.Profiles, p => p.Key.Equals(scenario.ProfileA, StringComparison.OrdinalIgnoreCase)));
+        int idxB = Math.Max(0, Array.FindIndex(EnvCatalog.Profiles, p => p.Key.Equals(scenario.ProfileB, StringComparison.OrdinalIgnoreCase)));
+
+        _loadingUi = true;
+        try
+        {
+            CmbSmokeProfileA.SelectedIndex = idxA;
+            ChkSmokeFrameGenA.IsChecked = scenario.FrameGenA;
+            TxtSmokeExtraA.Text = scenario.ExtraA;
+            CmbSmokeProfileB.SelectedIndex = idxB;
+            ChkSmokeFrameGenB.IsChecked = scenario.FrameGenB;
+            TxtSmokeExtraB.Text = scenario.ExtraB;
+        }
+        finally
+        {
+            _loadingUi = false;
+        }
+        UpdateSmokeNotices();
+    }
+
+    private void BtnSmokeUseCurrent_Click(object sender, RoutedEventArgs e) => ApplyCurrentSettingsToSmokeB();
+
+    private void ApplyCurrentSettingsToSmokeB()
+    {
+        var prefs = CurrentPrefs();
+        var resolvedExe = ConfigStore.ResolveGameExeInput(TxtHomeGameExe.Text);
+        var gameDir = File.Exists(resolvedExe) ? (Path.GetDirectoryName(resolvedExe) ?? "") : "";
+        var baseline = EnvCatalog.ResolveProfileBaseline(_rootDir, gameDir, prefs, _hw, allowResolutionMod: false);
+        var effective = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, prefs, CurrentCustom(), _hw, allowResolutionMod: false, testVariables: _testVars).Env;
+
+        var diff = RunCardWriter.Diff(baseline, effective)
+            .Where(kv => kv.Value != "(unset)")
+            .Select(kv => $"{kv.Key}={kv.Value}");
+        int idx = Math.Clamp(CmbProfile.SelectedIndex, 0, EnvCatalog.Profiles.Length - 1);
+
+        _loadingUi = true;
+        try
+        {
+            CmbSmokeProfileA.SelectedIndex = idx;
+            ChkSmokeFrameGenA.IsChecked = prefs.FrameGen;
+            TxtSmokeExtraA.Text = "";
+            CmbSmokeProfileB.SelectedIndex = idx;
+            ChkSmokeFrameGenB.IsChecked = prefs.FrameGen;
+            TxtSmokeExtraB.Text = string.Join(";", diff);
+        }
+        finally
+        {
+            _loadingUi = false;
+        }
+        UpdateSmokeNotices();
+    }
+
+    private void RefreshRecentRuns()
+    {
+        if (ListRecentRuns == null || TxtRecentRunsEmpty == null) return;
+        var items = RunHistory.LoadRecent(_rootDir, maxCount: 8);
+        ListRecentRuns.ItemsSource = items;
+        TxtRecentRunsEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BtnRefreshRecentRuns_Click(object sender, RoutedEventArgs e) => RefreshRecentRuns();
+
+    private void BtnOpenRecentRunFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string folder && Directory.Exists(folder))
+            ProcessRunner.OpenInExplorer(folder);
+    }
+
+    private void BtnOpenRecentRunLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string logFile && File.Exists(logFile))
+            ProcessRunner.OpenInExplorer(logFile, selectFile: true);
     }
 
     private static int ReadInt(TextBox box, int fallback, int min, int max) =>
@@ -1796,7 +2525,7 @@ public partial class MainWindow : Window
 
         // The checklist gates a measurement harder than a plain launch: a red
         // row has to be acknowledged, and the card records that it was.
-        PanelPreflight.Refresh(_rootDir, _hw);
+        RefreshPreflight();
         if (PanelPreflight.BlocksLaunch)
         {
             TxtSmokeStatus.Text = PanelPreflight.Report?.Summary(false) ?? Strings.Get("Smoke_IdleStatus");
@@ -1891,6 +2620,7 @@ public partial class MainWindow : Window
             TxtSmokePhase.Text = "";
             _abCts?.Dispose();
             _abCts = null;
+            RefreshRecentRuns();
         }
     }
 

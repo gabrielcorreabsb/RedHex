@@ -2,9 +2,8 @@
 setlocal
 REM ============================================================================
 REM  PRESET 5: Wave 13 FPS experimental (opt-in, not the default)
-REM  Balanced 16 GB block from RedHex.ps1, plus three switches that exist
+REM  Balanced 16 GB block from RedHex.ps1, plus two switches that exist
 REM  in this tree and default the other way:
-REM    REDHEX_HEAP_RECHECK=0
 REM    REDHEX_PIPELINE_WAIT_MS=16
 REM    REDHEX_LANE_CORE=1
 REM  Does not set a title-affinity variable (there is none in this tree).
@@ -13,7 +12,7 @@ REM  Does not lower REDHEX_COMPUTE_WAIT_MS (stays 5000, character faces).
 REM  Run warm_shaders.bat once before the first session. It already calls
 REM  redhex.exe warm --used --jobs 6. A 16 ms pipeline budget drops a
 REM  draw whose pipeline is not ready yet.
-REM  Select the same three switches from the launcher as profile wave13_fps,
+REM  Select the same two switches from the launcher as profile wave13_fps,
 REM  or run this file directly. The default profile stays balanced.
 REM ============================================================================
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
@@ -112,7 +111,6 @@ set "REDHEX_STAGING_BAR=0"
 set "REDHEX_SEND_BAR=0"
 
 REM === Wave 13 experimental (opt-in deltas) ===
-set "REDHEX_HEAP_RECHECK=0"
 set "REDHEX_PIPELINE_WAIT_MS=16"
 set "REDHEX_LANE_CORE=1"
 set "REDHEX_THIN_THREADS=6"

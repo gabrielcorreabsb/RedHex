@@ -73,6 +73,12 @@ fn sample_commit(now: u64) -> u64 {
     AVAILABLE_COMMIT.load(Ordering::Relaxed)
 }
 
+/// Free system commit in bytes, sampled at most every 32 ms (for the debug
+/// page of the overlay and its marks).
+pub(crate) fn available_commit() -> u64 {
+    sample_commit(crate::host::coarse_ms())
+}
+
 fn has_upload_reserve(commit: u64, bake: bool) -> bool {
     // Keep a protective floor against Rust/game OOM aborts without starving
     // bindless world textures or one-shot ped decoration bakes when steady-state
@@ -282,6 +288,11 @@ pub(crate) struct VramPolicy {
     pub(crate) texture_keep_percent: u64,
     /// Texture-queue admission ceiling (% of local VRAM budget).
     pub(crate) texture_room_percent: u64,
+    /// VRAM occupancy (% of local VRAM budget) at which card windows are let
+    /// go fast (`shadow` sweep) and, while RAM is tight, one point under
+    /// which new windows may still go on the card. It was the textures'
+    /// line until the 16 GB tier raised that line alone (QA F3, 2026-12-03).
+    pub(crate) windows_room_percent: u64,
     /// Render-target headroom reserved during world load (MiB).
     pub(crate) targets_room_mb: u64,
     /// Smallest title buffer promoted to local VRAM (KiB).
@@ -322,6 +333,39 @@ pub(crate) fn parse_env_auto_u64(setting: Option<&str>) -> Option<u64> {
 pub(crate) fn env_override_u64(name: &str) -> Option<u64> {
     let val = std::env::var(name).ok();
     parse_env_auto_u64(val.as_deref())
+}
+
+/// Parses `REDHEX_TEST_VRAM_BUDGET_MB` (positive MiB; `0`/empty/`auto` -> `None`).
+pub(crate) fn parse_test_vram_budget_bytes(setting: Option<&str>) -> Option<u64> {
+    let mb = parse_env_auto_u64(setting).filter(|&mb| mb > 0)?;
+    Some(mb.saturating_mul(MIB))
+}
+
+/// Optional test cap on reported DXGI local VRAM budget (`REDHEX_TEST_VRAM_BUDGET_MB`).
+#[cfg(windows)]
+pub(crate) fn test_vram_budget_bytes() -> Option<u64> {
+    static CAP: OnceLock<Option<u64>> = OnceLock::new();
+    *CAP.get_or_init(|| {
+        let raw = std::env::var("REDHEX_TEST_VRAM_BUDGET_MB").ok();
+        let cap = parse_test_vram_budget_bytes(raw.as_deref());
+        if let Some(bytes) = cap {
+            tracing::info!(
+                mb = bytes >> 20,
+                "REDHEX_TEST_VRAM_BUDGET_MB: capping reported VRAM budget to {} MiB for testing",
+                bytes >> 20
+            );
+        }
+        cap
+    })
+}
+
+pub(crate) fn clamp_vram_with_cap(reported: u64, cap: Option<u64>) -> u64 {
+    cap.map_or(reported, |c| reported.min(c))
+}
+
+#[cfg(windows)]
+pub(crate) fn clamp_test_vram_budget(reported: u64) -> u64 {
+    clamp_vram_with_cap(reported, test_vram_budget_bytes())
 }
 
 fn parse_vram_mode(setting: Option<&str>) -> Option<VramTier> {
@@ -405,6 +449,7 @@ pub(crate) fn compute_vram_policy(
             // bindless queue earlier; safe mode's 40% keep watermark then
             // drains idle copies without starving the visible working set.
             texture_room_percent: 65,
+            windows_room_percent: 65,
             targets_room_mb: 2048,
             card_buffers_min_kb: 512,
             card_buffers_max_mb: (budget_mb / 8).clamp(512, 768),
@@ -424,6 +469,7 @@ pub(crate) fn compute_vram_policy(
             shared_budget_bytes,
             texture_keep_percent: if series_s { 84 } else { 80 },
             texture_room_percent: 91,
+            windows_room_percent: 91,
             targets_room_mb: 1280,
             card_buffers_min_kb: 128,
             card_buffers_max_mb: (budget_mb / 5).clamp(1536, 2560),
@@ -452,7 +498,17 @@ pub(crate) fn compute_vram_policy(
             } else {
                 88
             },
-            texture_room_percent: if tight_host_ram { 94 } else { 95 },
+            // 97 on roomy hosts: under VRAM pressure (Chrome video, live
+            // budget 15.4 -> ~14.0 GB) textures in use stop at the admission
+            // line and come up black while ~700 MB stays unused. RX 9070 XT /
+            // 32 GB, Series S, same drive, 2 of 2 A/B in both orders against
+            // 95: refusals -77 % / -37 %, empty textures -74 % / -27 %,
+            // frames >50 ms -38 % / -46 %, peak VRAM 94.5-94.6 % of budget,
+            // shared memory unchanged. Tight-RAM hosts keep 94 (no data).
+            texture_room_percent: if tight_host_ram { 94 } else { 97 },
+            // The card windows keep the line they had with the textures: the
+            // A/B moved only the textures' line (`REDHEX_TEXTURE_ROOM_PERCENT`).
+            windows_room_percent: if tight_host_ram { 94 } else { 95 },
             targets_room_mb: if tight_host_ram { 1024 } else { 1280 },
             card_buffers_min_kb: 64,
             card_buffers_max_mb: (budget_mb / 4).clamp(3072, 4096),
@@ -483,6 +539,7 @@ pub(crate) fn compute_vram_policy(
             shared_budget_bytes,
             texture_keep_percent: 92,
             texture_room_percent: 96,
+            windows_room_percent: 96,
             targets_room_mb: 1536,
             card_buffers_min_kb: 64,
             card_buffers_max_mb: (budget_mb / 3).clamp(4096, 8192),
@@ -553,13 +610,32 @@ pub(crate) fn vram_policy() -> VramPolicy {
 
 /// Effective texture-cache keep watermark (% of local VRAM budget):
 /// explicit `REDHEX_TEXTURE_KEEP_PERCENT=<40..95>` overrides, while unset or
-/// `"auto"` uses [`vram_policy`].
-fn base_texture_keep_percent() -> u64 {
+/// `"auto"` uses [`vram_policy`]. Textures only: card windows have their own
+/// line ([`windows_emergency_percent`]).
+pub(crate) fn base_texture_keep_percent() -> u64 {
     static PCT: OnceLock<u64> = OnceLock::new();
     *PCT.get_or_init(|| {
-        env_override_u64("REDHEX_TEXTURE_KEEP_PERCENT")
-            .map_or_else(|| vram_policy().texture_keep_percent, |p| p.clamp(40, 95))
+        keep_percent_from(env_override_u64("REDHEX_TEXTURE_KEEP_PERCENT"), || vram_policy().texture_keep_percent)
     })
+}
+
+/// VRAM occupancy (% of the live budget) from which card windows idle a
+/// short while are let go (`shadow` sweep): four points over the tier's
+/// texture keep line, at most 96. `REDHEX_TEXTURE_KEEP_PERCENT` does not move
+/// it. From 3c0e21a9 it did: with `=60` (the launcher's Medium quality,
+/// default on 12 GB cards) windows left the card at 64 % and came back
+/// through system memory (shared +600 MB, copies +8 %), frames over 50 ms
+/// 219 -> 399 and black textures not fewer (QA Q7, RX 9070 XT).
+pub(crate) fn windows_emergency_percent() -> u64 {
+    windows_emergency_from(vram_policy().texture_keep_percent)
+}
+
+fn windows_emergency_from(policy_keep: u64) -> u64 {
+    (policy_keep + 4).min(96)
+}
+
+fn keep_percent_from(setting: Option<u64>, policy: impl FnOnce() -> u64) -> u64 {
+    setting.map_or_else(policy, |p| p.clamp(40, 95))
 }
 
 /// Pure texture-eviction helper matching `host::vram_keep`, with dynamic
@@ -610,6 +686,23 @@ pub(crate) fn vram_keep(budget: u64, used: u64) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_windows_keep_the_tier_line_whatever_the_texture_keep_override() {
+        // 16 GB / 32 GB RAM: 91 + 4; 12 GB: 80 + 4; never past 96.
+        assert_eq!(windows_emergency_from(91), 95);
+        assert_eq!(windows_emergency_from(80), 84);
+        assert_eq!(windows_emergency_from(92), 96);
+        assert_eq!(windows_emergency_from(95), 96);
+    }
+
+    #[test]
+    fn the_keep_override_wins_over_the_policy_and_is_clamped() {
+        assert_eq!(keep_percent_from(None, || 91), 91);
+        assert_eq!(keep_percent_from(Some(80), || 91), 80);
+        assert_eq!(keep_percent_from(Some(99), || 91), 95);
+        assert_eq!(keep_percent_from(Some(10), || 91), 40);
+    }
 
     #[test]
     fn physical_pressure_turns_on_at_one_and_a_half_and_off_at_two_and_a_half_gib() {
@@ -687,11 +780,20 @@ mod tests {
         // so `resource::room()` never false-latches `!room` at 12.8/14.9 GB VRAM.
         assert_eq!(p16_16ram.texture_keep_percent, 86);
         assert_eq!(p16_16ram.texture_room_percent, 94);
+        assert_eq!(p16_16ram.windows_room_percent, 94);
         assert_eq!(p16_16ram.card_windows_mb, 2816);
         assert_eq!(p16_16ram.staging_nonlocal_cap_mb, 192);
-        // 16 GB GPU on >=32 GB RAM unlocks ~90-94% of live DXGI VRAM (~13.2-14.2 GB)
+        // 16 GB GPU on >=32 GB RAM admits textures up to 97% of the live DXGI
+        // budget (QA F3) while card windows keep their 95% fast-eviction line.
         assert_eq!(p16_32ram.texture_keep_percent, 91);
-        assert_eq!(p16_32ram.texture_room_percent, 95);
+        assert_eq!(p16_32ram.texture_room_percent, 97);
+        assert_eq!(p16_32ram.windows_room_percent, 95);
+        // Every other tier keeps one shared line (no data to split them).
+        for p in [p8, p12, p24] {
+            assert_eq!(p.windows_room_percent, p.texture_room_percent);
+        }
+        assert_eq!(p12.texture_room_percent, 91);
+        assert_eq!(p24.texture_room_percent, 96);
         assert!(p16_32ram.card_buffers_max_mb > 2560);
         assert!(p16_32ram.card_windows_mb >= 3584);
     }
@@ -703,6 +805,14 @@ mod tests {
         assert_eq!(parse_env_auto_u64(Some("auto")), None);
         assert_eq!(parse_env_auto_u64(Some(" AUTO ")), None);
         assert_eq!(parse_env_auto_u64(Some("65")), Some(65));
+        assert_eq!(parse_test_vram_budget_bytes(None), None);
+        assert_eq!(parse_test_vram_budget_bytes(Some("")), None);
+        assert_eq!(parse_test_vram_budget_bytes(Some("auto")), None);
+        assert_eq!(parse_test_vram_budget_bytes(Some("0")), None);
+        assert_eq!(parse_test_vram_budget_bytes(Some("7600")), Some(7_600 * MIB));
+        assert_eq!(clamp_vram_with_cap(15_450 * MIB, None), 15_450 * MIB);
+        assert_eq!(clamp_vram_with_cap(15_450 * MIB, Some(7_600 * MIB)), 7_600 * MIB);
+        assert_eq!(clamp_vram_with_cap(6_000 * MIB, Some(7_600 * MIB)), 6_000 * MIB);
         assert_eq!(parse_vram_mode(Some("auto")), None);
         assert_eq!(parse_vram_mode(Some("16gb")), Some(VramTier::Gb16));
         assert_eq!(parse_vram_mode(Some("8")), Some(VramTier::Gb8));

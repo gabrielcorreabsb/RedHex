@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.IO.Compression;
 using System.Text;
 using RedHexLauncher.Services;
@@ -180,6 +180,43 @@ public class LauncherParityTests : IDisposable
     }
 
     [Fact]
+    public void Partial_custom_overrides_only_change_modified_fields_and_round_trip()
+    {
+        var prefs = new LauncherPrefs("balanced", FrameGen: true, SkipIntro: true);
+        var hw = new HardwareReport(
+            OsCaption: "Windows 11", CpuName: "Test CPU", LogicalCores: 16, HasAvx2: true,
+            PrimaryGpu: "AMD Radeon RX 9070 XT", VramGb: 16.0, GpuDriver: "26.1.1",
+            HasAmd: true, HasNvidiaOnly: false, HasRdna1OrOlder: false,
+            RamGb: 32.0, FreeVirtualGb: 28.0, PagefileAllocatedMb: 16384, PagefilePeakMb: 0,
+            SmartAppControlState: "off", SuggestedProfile: "balanced", SuggestedFrameGen: true,
+            LaunchBlocked: false, BannerSeverity: "ok", BannerHeadline: "ok", BannerDetail: "",
+            ExternalLinkUrl: null, ExternalLinkLabel: null);
+
+        var baseline = EnvCatalog.ResolveLaunchPlan(_root, _root, prefs, custom: null, hw).Env;
+
+        var custom = new CustomOverrides
+        {
+            Customized = true,
+            OverlayCorner = "bottom-right",
+            SetFields = new HashSet<string>(StringComparer.Ordinal) { nameof(CustomOverrides.OverlayCorner) }
+        };
+        ConfigStore.WriteCustomOverrides(_root, custom);
+        var loaded = ConfigStore.ReadCustomOverrides(_root);
+
+        Assert.NotNull(loaded.SetFields);
+        Assert.Single(loaded.SetFields!);
+        Assert.Contains(nameof(CustomOverrides.OverlayCorner), loaded.SetFields!);
+
+        var patched = EnvCatalog.ResolveLaunchPlan(_root, _root, prefs, loaded, hw).Env;
+        Assert.Equal("bottom-right", patched["REDHEX_PANEL_POS"]);
+        Assert.Equal(baseline["REDHEX_THIN_THREADS"], patched["REDHEX_THIN_THREADS"]);
+        Assert.Equal(baseline["REDHEX_FILE_PHYSICAL"], patched["REDHEX_FILE_PHYSICAL"]);
+        Assert.Equal(baseline.GetValueOrDefault("REDHEX_PORT_CBV"), patched.GetValueOrDefault("REDHEX_PORT_CBV"));
+        Assert.Equal(baseline.GetValueOrDefault("REDHEX_LANE_CORE"), patched.GetValueOrDefault("REDHEX_LANE_CORE"));
+        Assert.Equal(baseline.GetValueOrDefault("REDHEX_HEAP_RECHECK"), patched.GetValueOrDefault("REDHEX_HEAP_RECHECK"));
+    }
+
+    [Fact]
     public void ExtraSwitches_parse_and_override_with_highest_precedence()
     {
         var prefs = new LauncherPrefs(
@@ -283,7 +320,7 @@ public class LauncherParityTests : IDisposable
         Directory.CreateDirectory(old2);
 
         var res = ProcessRunner.ResetShaders(_root);
-        Assert.True(res.Ok);
+        Assert.True(res.Ok, res.Message);
         Assert.False(Directory.Exists(cacheDir));
         var backups = Directory.GetDirectories(_root, "cache-old-*");
         Assert.Single(backups);
@@ -389,5 +426,178 @@ public class LauncherParityTests : IDisposable
         Assert.Equal(400, s3.ToMake);
         Assert.Equal("abc123", s3.Fingerprint);
         Assert.False(s3.IsIndeterminate);
+    }
+
+    [Fact]
+    public void New_rdna4_and_qa_custom_overrides_round_trip_and_apply()
+    {
+        var custom = new CustomOverrides
+        {
+            Customized = true,
+            AntiLag2 = true,
+            WaitableSwapchain = 2,
+            TextureKeepFreeMb = 1024,
+            TightAlignment = true,
+            EnhancedBarriers = true,
+            ConstRingUpload = true,
+            RootConstantsFirst = false,
+            WaveRange = false,
+            HelperWaves = true,
+            TestVramBudgetMb = 7600,
+            SetFields = new HashSet<string>(StringComparer.Ordinal)
+            {
+                nameof(CustomOverrides.AntiLag2),
+                nameof(CustomOverrides.WaitableSwapchain),
+                nameof(CustomOverrides.TextureKeepFreeMb),
+                nameof(CustomOverrides.TightAlignment),
+                nameof(CustomOverrides.EnhancedBarriers),
+                nameof(CustomOverrides.ConstRingUpload),
+                nameof(CustomOverrides.RootConstantsFirst),
+                nameof(CustomOverrides.WaveRange),
+                nameof(CustomOverrides.HelperWaves),
+                nameof(CustomOverrides.TestVramBudgetMb),
+            }
+        };
+
+        ConfigStore.WriteCustomOverrides(_root, custom);
+        var loaded = ConfigStore.ReadCustomOverrides(_root);
+
+        var env = EnvCatalog.ResolveLaunchPlan(
+            _root, @"G:\game", new LauncherPrefs("balanced", false, false), loaded, MakeHw(), allowResolutionMod: false).Env;
+
+        Assert.Equal("1", env["REDHEX_ANTILAG2"]);
+        Assert.Equal("2", env["REDHEX_WAITABLE_SWAPCHAIN"]);
+        Assert.Equal("1024", env["REDHEX_TEXTURE_KEEP_FREE_MB"]);
+        Assert.Equal("1", env["REDHEX_TIGHT_ALIGNMENT"]);
+        Assert.Equal("1", env["REDHEX_ENHANCED_BARRIERS"]);
+        Assert.Equal("1", env["REDHEX_CONST_RING_UPLOAD"]);
+        Assert.Equal("0", env["REDHEX_ROOT_CONSTANTS_FIRST"]);
+        Assert.Equal("0", env["REDHEX_WAVE_RANGE"]);
+        Assert.Equal("1", env["REDHEX_HELPER_WAVES"]);
+        Assert.Equal("7600", env["REDHEX_TEST_VRAM_BUDGET_MB"]);
+
+        // Clearing nullable fields removes them cleanly.
+        loaded.WaitableSwapchain = null;
+        loaded.TextureKeepFreeMb = null;
+        loaded.TestVramBudgetMb = null;
+        var cleared = EnvCatalog.ResolveLaunchPlan(
+            _root, @"G:\game", new LauncherPrefs("balanced", false, false), loaded, MakeHw(), allowResolutionMod: false).Env;
+        Assert.False(cleared.ContainsKey("REDHEX_WAITABLE_SWAPCHAIN"));
+        Assert.False(cleared.ContainsKey("REDHEX_TEXTURE_KEEP_FREE_MB"));
+        Assert.False(cleared.ContainsKey("REDHEX_TEST_VRAM_BUDGET_MB"));
+    }
+
+    [Fact]
+    public void ExperimentalCbv_false_keeps_balanced_base_port_cbv_and_true_adds_place_and_shadow()
+    {
+        var prefs = new LauncherPrefs("balanced", false, false);
+        var offCustom = new CustomOverrides
+        {
+            Customized = true,
+            ExperimentalCbv = false,
+            SetFields = new HashSet<string>(StringComparer.Ordinal) { nameof(CustomOverrides.ExperimentalCbv) }
+        };
+        var envOff = EnvCatalog.ResolveLaunchPlan(_root, @"G:\game", prefs, offCustom, MakeHw(), allowResolutionMod: false).Env;
+        Assert.Equal("1", envOff["REDHEX_PORT_CBV"]);
+        Assert.False(envOff.ContainsKey("REDHEX_PORT_CBV_PLACE"));
+        Assert.False(envOff.ContainsKey("REDHEX_PORT_CBV_SHADOW"));
+
+        var onCustom = new CustomOverrides
+        {
+            Customized = true,
+            ExperimentalCbv = true,
+            SetFields = new HashSet<string>(StringComparer.Ordinal) { nameof(CustomOverrides.ExperimentalCbv) }
+        };
+        var envOn = EnvCatalog.ResolveLaunchPlan(_root, @"G:\game", prefs, onCustom, MakeHw(), allowResolutionMod: false).Env;
+        Assert.Equal("1", envOn["REDHEX_PORT_CBV"]);
+        Assert.Equal("1", envOn["REDHEX_PORT_CBV_PLACE"]);
+        Assert.Equal("2", envOn["REDHEX_PORT_CBV_SHADOW"]);
+    }
+
+    [Fact]
+    public void ResolveProfileBaseline_ignores_extra_switches_and_test_variables()
+    {
+        var prefs = new LauncherPrefs("balanced", true, false, ExtraSwitches: "REDHEX_VSYNC=1");
+        var baseline = EnvCatalog.ResolveProfileBaseline(_root, @"G:\game", prefs, MakeHw(), allowResolutionMod: false);
+        Assert.Equal("0", baseline["REDHEX_VSYNC"]);
+    }
+
+    [Fact]
+    public void User_presets_save_list_load_and_delete()
+    {
+        Assert.Empty(ConfigStore.ListUserPresets(_root));
+        var custom = new CustomOverrides
+        {
+            Customized = true,
+            TightAlignment = true,
+            EnhancedBarriers = true,
+            SetFields = new HashSet<string>(StringComparer.Ordinal)
+            {
+                nameof(CustomOverrides.TightAlignment),
+                nameof(CustomOverrides.EnhancedBarriers)
+            }
+        };
+
+        Assert.True(ConfigStore.SaveUserPreset(_root, "RDNA4: Test*", custom));
+        var list = ConfigStore.ListUserPresets(_root);
+        Assert.Single(list);
+        Assert.Equal("RDNA4 Test", list[0]);
+
+        var loaded = ConfigStore.LoadUserPreset(_root, list[0]);
+        Assert.NotNull(loaded);
+        Assert.True(loaded!.TightAlignment);
+        Assert.True(loaded.EnhancedBarriers);
+
+        Assert.True(ConfigStore.DeleteUserPreset(_root, list[0]));
+        Assert.Empty(ConfigStore.ListUserPresets(_root));
+    }
+}
+
+
+[Collection("EnvCatalogData")]
+public class TargetDirIsolationTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "redhex-target-" + Guid.NewGuid().ToString("n"));
+    private readonly string _ambient = Path.Combine(Path.GetTempPath(), "redhex-ambient-" + Guid.NewGuid().ToString("n"));
+
+    public TargetDirIsolationTests()
+    {
+        Directory.CreateDirectory(_root);
+        Directory.CreateDirectory(_ambient);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch { }
+        try { Directory.Delete(_ambient, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public void Checkout_target_takes_precedence_over_ambient_CARGO_TARGET_DIR()
+    {
+        File.WriteAllText(Path.Combine(_root, ".redhex-root"), "root");
+        var localRelease = Path.Combine(_root, "target", "release");
+        Directory.CreateDirectory(Path.Combine(localRelease, "D3D12"));
+        var localExe = Path.Combine(localRelease, "redhex.exe");
+        var localD3d = Path.Combine(localRelease, "D3D12", "D3D12Core.dll");
+        File.WriteAllText(localExe, "mz");
+        File.WriteAllText(localD3d, "dll");
+
+        var ambientRelease = Path.Combine(_ambient, "release");
+        Directory.CreateDirectory(Path.Combine(ambientRelease, "D3D12"));
+        File.WriteAllText(Path.Combine(ambientRelease, "redhex.exe"), "mz");
+        File.WriteAllText(Path.Combine(ambientRelease, "D3D12", "D3D12Core.dll"), "dll");
+
+        var prev = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
+        try
+        {
+            Environment.SetEnvironmentVariable("CARGO_TARGET_DIR", _ambient);
+            Assert.Equal(localExe, ProcessRunner.RuntimeExePath(_root));
+            Assert.Equal(localD3d, ProcessRunner.D3D12CorePath(_root));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CARGO_TARGET_DIR", prev);
+        }
     }
 }

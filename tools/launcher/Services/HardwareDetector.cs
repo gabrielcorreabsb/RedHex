@@ -29,7 +29,9 @@ public sealed record HardwareReport(
     string BannerHeadline,
     string BannerDetail,
     string? ExternalLinkUrl,
-    string? ExternalLinkLabel
+    string? ExternalLinkLabel,
+    double? DxgiBudgetGb = null,
+    double? DxgiCurrentUsageGb = null
 )
 {
     /// <summary>AMD GPU architecture generation (RDNA4, RDNA3, RDNA2, or Unknown).</summary>
@@ -38,7 +40,7 @@ public sealed record HardwareReport(
 
 public static class HardwareDetector
 {
-    public const string NvidiaForkUrl = "https://codeberg.org/TrustNo1-Coder/Darner";
+    public const string NvidiaForkUrl = "https://github.com/tyr0nsur/Darner";
 
     public static string DetectGpuGen(string? gpuName)
     {
@@ -66,6 +68,44 @@ public static class HardwareDetector
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
 
+    [DllImport("dxgi.dll", ExactSpelling = true)]
+    private static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr ppFactory);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DxgiAdapterDesc1
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string Description;
+        public uint VendorId;
+        public uint DeviceId;
+        public uint SubSysId;
+        public uint Revision;
+        public UIntPtr DedicatedVideoMemory;
+        public UIntPtr DedicatedSystemMemory;
+        public UIntPtr SharedSystemMemory;
+        public long AdapterLuid;
+        public uint Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiQueryVideoMemoryInfo
+    {
+        public ulong Budget;
+        public ulong CurrentUsage;
+        public ulong AvailableForReservation;
+        public ulong CurrentReservation;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int EnumAdapters1Delegate(IntPtr self, uint adapter, out IntPtr ppAdapter);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetDesc1Delegate(IntPtr self, out DxgiAdapterDesc1 pDesc);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int QueryVideoMemoryInfoDelegate(
+        IntPtr self, uint nodeIndex, uint memorySegmentGroup, out DxgiQueryVideoMemoryInfo pVideoMemoryInfo);
+
     /// <summary>
     /// The VRAM tier the launch lands in, in the same bands the preset choice
     /// uses. A card below 5.5 GB is blocked before a launch, so it reads as
@@ -88,6 +128,7 @@ public static class HardwareDetector
         var hasAvx2 = Avx2.IsSupported;
 
         var (primaryGpu, vramGb, driver, hasAmd, hasNvidia, hasRdna1OrOlder) = ReadGpus();
+        var (dxgiBudgetGb, dxgiUsageGb) = ReadDxgiVramBudget();
         var (ramGb, freeVirtualGb, pagefileAllocMb, pagefilePeakMb) = ReadMemory();
         var sacState = ReadSmartAppControl();
 
@@ -194,8 +235,100 @@ public static class HardwareDetector
             BannerHeadline: headline,
             BannerDetail: detail,
             ExternalLinkUrl: extUrl,
-            ExternalLinkLabel: extLabel
+            ExternalLinkLabel: extLabel,
+            DxgiBudgetGb: dxgiBudgetGb,
+            DxgiCurrentUsageGb: dxgiUsageGb
         );
+    }
+
+    /// <summary>
+    /// Queries <c>IDXGIAdapter3::QueryVideoMemoryInfo</c> for local VRAM budget on the
+    /// primary AMD (or largest hardware) adapter. Returns nulls cleanly on failure.
+    /// </summary>
+    private static (double? BudgetGb, double? CurrentUsageGb) ReadDxgiVramBudget()
+    {
+        try
+        {
+            var iidFactory1 = new Guid("770aae78-f26f-4dba-a829-253c83d1b387");
+            var iidAdapter3 = new Guid("645967a4-1392-4310-a798-8053ce3e93fd");
+            if (CreateDXGIFactory1(ref iidFactory1, out var factoryPtr) < 0 || factoryPtr == IntPtr.Zero)
+                return (null, null);
+
+            try
+            {
+                var factoryVtbl = Marshal.ReadIntPtr(factoryPtr);
+                var enumAdapters1 = Marshal.GetDelegateForFunctionPointer<EnumAdapters1Delegate>(
+                    Marshal.ReadIntPtr(factoryVtbl, 12 * IntPtr.Size));
+
+                bool pickedAmd = false;
+                ulong pickedDedicated = 0;
+                double? bestBudgetGb = null;
+                double? bestUsageGb = null;
+
+                for (uint i = 0; i < 16; i++)
+                {
+                    if (enumAdapters1(factoryPtr, i, out var adapter1Ptr) < 0 || adapter1Ptr == IntPtr.Zero)
+                        break;
+
+                    try
+                    {
+                        var adapter1Vtbl = Marshal.ReadIntPtr(adapter1Ptr);
+                        var getDesc1 = Marshal.GetDelegateForFunctionPointer<GetDesc1Delegate>(
+                            Marshal.ReadIntPtr(adapter1Vtbl, 10 * IntPtr.Size));
+                        if (getDesc1(adapter1Ptr, out var desc) < 0)
+                            continue;
+                        if ((desc.Flags & 2u) != 0) // DXGI_ADAPTER_FLAG_SOFTWARE
+                            continue;
+
+                        ulong dedicated = desc.DedicatedVideoMemory.ToUInt64();
+                        if (dedicated == 0)
+                            continue;
+
+                        bool isAmd = desc.VendorId == 0x1002u;
+                        if (Marshal.QueryInterface(adapter1Ptr, in iidAdapter3, out var adapter3Ptr) < 0 ||
+                            adapter3Ptr == IntPtr.Zero)
+                            continue;
+
+                        try
+                        {
+                            var adapter3Vtbl = Marshal.ReadIntPtr(adapter3Ptr);
+                            var queryMem = Marshal.GetDelegateForFunctionPointer<QueryVideoMemoryInfoDelegate>(
+                                Marshal.ReadIntPtr(adapter3Vtbl, 14 * IntPtr.Size));
+                            if (queryMem(adapter3Ptr, 0, 0, out var info) < 0 || info.Budget == 0)
+                                continue;
+
+                            bool better = (!pickedAmd && isAmd) ||
+                                          (pickedAmd == isAmd && dedicated > pickedDedicated);
+                            if (better)
+                            {
+                                pickedAmd = isAmd;
+                                pickedDedicated = dedicated;
+                                bestBudgetGb = info.Budget / (1024.0 * 1024.0 * 1024.0);
+                                bestUsageGb = info.CurrentUsage / (1024.0 * 1024.0 * 1024.0);
+                            }
+                        }
+                        finally
+                        {
+                            Marshal.Release(adapter3Ptr);
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.Release(adapter1Ptr);
+                    }
+                }
+
+                return (bestBudgetGb, bestUsageGb);
+            }
+            finally
+            {
+                Marshal.Release(factoryPtr);
+            }
+        }
+        catch
+        {
+            return (null, null);
+        }
     }
 
     private static string ReadOsCaption()

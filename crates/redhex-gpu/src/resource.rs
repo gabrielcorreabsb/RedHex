@@ -933,6 +933,7 @@ fn place<'a>(
         size: 0,
         alignment: KIB_64,
     };
+    let mut largest_resource_alignment = 1u64;
     for (i, desc) in descs.enumerate() {
         let Some(one) = footprint(desc) else {
             tracing::warn!(?desc, "no size for this resource");
@@ -950,7 +951,18 @@ fn place<'a>(
             };
         };
         tracing::debug!(?desc, ?one, "allocation info");
-        let offset = total.size.next_multiple_of(one.alignment);
+        let Some(offset) = total.size.checked_next_multiple_of(one.alignment) else {
+            return AllocationInfo {
+                size: u64::MAX,
+                alignment: 0,
+            };
+        };
+        let Some(end) = offset.checked_add(one.size) else {
+            return AllocationInfo {
+                size: u64::MAX,
+                alignment: 0,
+            };
+        };
         each(
             i,
             AllocationInfo1 {
@@ -959,9 +971,21 @@ fn place<'a>(
                 size: one.size,
             },
         );
-        total.size = offset + one.size;
+        total.size = end;
         total.alignment = total.alignment.max(one.alignment);
+        largest_resource_alignment = largest_resource_alignment.max(one.alignment);
     }
+    // Like a struct, the full array is padded to its largest member's
+    // alignment while individual offsets stay unchanged (SandBar `d26e412c`).
+    total.size = match total.size.checked_next_multiple_of(largest_resource_alignment) {
+        Some(size) => size,
+        None => {
+            return AllocationInfo {
+                size: u64::MAX,
+                alignment: 0,
+            };
+        }
+    };
     total
 }
 
@@ -1287,12 +1311,17 @@ pub(crate) fn held_only() -> bool {
     })
 }
 
-/// The first level a placed texture's view shows: of views of one 2D
-/// texture (the others show whole textures). After redhex-amd 4436f8f1.
+/// The first level a texture's shader resource view shows (2D, 2D array,
+/// cubemap, or cube array; all share `MostDetailedMip` at word 4).
 pub(crate) fn first_mip(view: &[u32]) -> u32 {
     const TEXTURE_2D_VIEW: u32 = 4;
+    const TEXTURE_2D_ARRAY_VIEW: u32 = 5;
+    const TEXTURE_CUBE_VIEW: u32 = 9;
+    const TEXTURE_CUBE_ARRAY_VIEW: u32 = 10;
     match *view {
-        [_, TEXTURE_2D_VIEW, _, _, first, ..] => first.min(15),
+        [_, TEXTURE_2D_VIEW | TEXTURE_2D_ARRAY_VIEW | TEXTURE_CUBE_VIEW | TEXTURE_CUBE_ARRAY_VIEW, _, _, first, ..] => {
+            first.min(15)
+        }
         _ => 0,
     }
 }
@@ -1386,7 +1415,7 @@ fn base_level(desc: &ResourceDesc, first: u32) -> u32 {
     if first == 0
         || !fills(desc)
         || desc.dimension != TEXTURE_2D
-        || desc.depth_or_array_size != 1
+        || desc.depth_or_array_size == 0
         || desc.mip_levels <= 1
         || desc.sample_count > 1
     {
@@ -1400,7 +1429,12 @@ fn base_level(desc: &ResourceDesc, first: u32) -> u32 {
         return 0;
     }
     let block = u64::from(layout.desc.block.max(1));
-    let mut base = read_from(layout, first).min(u32::from(desc.mip_levels) - 1);
+    let mut base = if layout.slices == 1 {
+        read_from(layout, first)
+    } else {
+        first
+    }
+    .min(u32::from(desc.mip_levels) - 1);
     let whole = |side: u64| side != 0 && side.is_multiple_of(block);
     while base > 0 && !(whole(desc.width >> base) && whole(u64::from(desc.height) >> base)) {
         base -= 1;
@@ -1492,7 +1526,7 @@ pub(crate) fn want_level(this: This, first: u32) {
         return;
     }
     let r = resource(this);
-    if r.desc.dimension == BUFFER || !r.host.placed.load(Relaxed) {
+    if r.desc.dimension == BUFFER || (!r.host.placed.load(Relaxed) && r.host.reduced.load(Relaxed) == 0) {
         return;
     }
     if r.desc.mip_levels > 1 {
@@ -1507,11 +1541,16 @@ pub(crate) fn want_level(this: This, first: u32) {
         return;
     }
     // A copy made without its largest levels for want of room
-    // ([`reduce_levels`]) gets them back only once the card has room: until
-    // then it stays blurry rather than going back to waiting (black).
-    if r.host.reduced.load(Relaxed) > 0 {
+    // ([`reduce_levels_resource`]) gets them back only once the card has room:
+    // until then it stays blurry rather than going back to waiting (black).
+    if r.host.reduced.load(Relaxed) > 0 || (pressure_levels() > 0 && !LAST_ROOM.load(Relaxed)) {
         if !LAST_ROOM.load(Relaxed) {
+            if r.host.reduced.load(Relaxed) == 0 {
+                r.host.reduced.store(pressure_levels().max(1), Relaxed);
+            }
             REDUCED_COUNTS[2].fetch_add(1, Relaxed);
+            drop(made);
+            REDUCED_WAITING.lock().unwrap_or_else(|e| e.into_inner()).insert(this as usize);
             return;
         }
         r.host.reduced.store(0, Relaxed);
@@ -1529,6 +1568,8 @@ pub(crate) fn want_level(this: This, first: u32) {
         }
         REPLACED.lock().unwrap_or_else(|e| e.into_inner()).push((crate::host::moment(), old));
     }
+    drop(made);
+    REDUCED_WAITING.lock().unwrap_or_else(|e| e.into_inner()).remove(&(this as usize));
 }
 
 /// Counts for the memory line: host copies of textures the title fills
@@ -1688,6 +1729,20 @@ pub(crate) fn title_fills(this: This) -> bool {
     !this.is_null() && fills(&resource(this).desc)
 }
 
+/// The bytes of texture `this` at full size (texture read feedback's
+/// count of what parking let go); `None` for a buffer or no size.
+#[cfg(windows)]
+pub(crate) fn title_texture_bytes(this: This) -> Option<u64> {
+    if this.is_null() {
+        return None;
+    }
+    let d = &resource(this).desc;
+    if d.dimension == BUFFER {
+        return None;
+    }
+    footprint(d).map(|f| f.size)
+}
+
 /// Whether a texture described by `desc` gets its host copy when a view of it
 /// is written into a view heap, instead of on its first use: one the host
 /// writes through unordered access alone (no target or depth flag) whose
@@ -1816,17 +1871,33 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             }
         }
         // The levels views show ([`held_only`]), those of the slots shaders
-        // pick by index among them.
+        // pick by index among them, or pressure-reduced copies (`reduced > 0`).
         let mut base = 0;
         let mut prefill = None;
-        if texture.is_none() && shape_fits && r.host.placed.load(Relaxed) && held_only() && alias_of(this).is_none() {
+        let tex2d_mips = fills(&r.desc)
+            && r.desc.dimension == TEXTURE_2D
+            && r.desc.mip_levels > 1
+            && r.desc.sample_count <= 1;
+        let reduced = r.host.reduced.load(Relaxed);
+        if texture.is_none()
+            && tex2d_mips
+            && held_only()
+            && alias_of(this).is_none()
+            && (shape_fits && r.host.placed.load(Relaxed) || reduced > 0)
+        {
             let wanted = r.host.wanted.load(Relaxed);
-            let viewed = crate::descriptor::host::first_viewed(r.data() as u64).unwrap_or(u32::MAX);
+            let viewed = if r.host.placed.load(Relaxed) {
+                crate::descriptor::host::first_viewed(r.data() as u64).unwrap_or(u32::MAX)
+            } else {
+                u32::MAX
+            };
             let first = wanted.min(viewed);
             let first = if first == u32::MAX { 0 } else { first };
-            base = base_level(&r.desc, first.saturating_add(r.host.reduced.load(Relaxed)));
+            base = base_level(&r.desc, first.saturating_add(reduced));
             // The store has its larger levels: made whole at once.
-            if over_cap(&r.desc) == 0
+            if shape_fits
+                && r.host.placed.load(Relaxed)
+                && over_cap(&r.desc) == 0
                 && base > 0
                 && tiled.is_none()
                 && let Some(found) = stored_levels(r, first)
@@ -1959,18 +2030,110 @@ pub(crate) fn pressure_levels() -> u32 {
 #[cfg(windows)]
 static LAST_ROOM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// Whether the card had room for new textures when last asked (for the
+/// debug page of the overlay; asks nothing itself).
+#[cfg(windows)]
+pub(crate) fn last_room() -> bool {
+    LAST_ROOM.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Since start: first uploads made without their largest levels, copies
 /// given their levels back with room, asks for levels while still no room.
 #[cfg(windows)]
 pub(crate) static REDUCED_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
+/// Textures currently waiting with reduced mip levels (`r.host.reduced > 0`).
+/// Always a leaf lock: never acquire `textures()`, `sweep_members()`, or
+/// `r.host.made` while holding this mutex.
+#[cfg(windows)]
+static REDUCED_WAITING: std::sync::Mutex<std::collections::BTreeSet<usize>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Whether `this` can be made without its largest mip levels under memory
+/// pressure (a title-filled 2D / array / cubemap texture with >1 mip, no MSAA,
+/// no XOR layout, and no alias).
+#[cfg(windows)]
+pub(crate) fn can_reduce(this: This) -> bool {
+    const TEXTURE_2D: u32 = 3;
+    if this.is_null() || alias_of(this).is_some() {
+        return false;
+    }
+    let r = resource(this);
+    fills(&r.desc)
+        && r.desc.dimension == TEXTURE_2D
+        && r.desc.depth_or_array_size >= 1
+        && r.desc.mip_levels > 1
+        && r.desc.sample_count <= 1
+        && texture_layout(&r.desc)
+            .is_some_and(|t| t.planes.len() == 1 && !t.planes[0].layout.desc.swizzle.xor())
+}
+
+/// Marks texture `this` to be made without its `levels` largest levels
+/// (the card has no room for it whole).
+#[cfg(windows)]
+pub(crate) fn reduce_levels_resource(this: This, levels: u32) {
+    if this.is_null() {
+        return;
+    }
+    resource(this).host.reduced.store(levels, std::sync::atomic::Ordering::Relaxed);
+    REDUCED_COUNTS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if levels > 0 {
+        REDUCED_WAITING.lock().unwrap_or_else(|e| e.into_inner()).insert(this as usize);
+    }
+}
+
 /// The texture placed at `address` with description `desc` is to be made
 /// without its `levels` largest levels (the card has no room for it whole).
 #[cfg(windows)]
+#[allow(dead_code)]
 pub(crate) fn reduce_levels(address: u64, desc: &[u32; 14], levels: u32) {
     let Some(this) = texture_at(address, desc) else { return };
-    resource(this).host.reduced.store(levels, std::sync::atomic::Ordering::Relaxed);
-    REDUCED_COUNTS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    reduce_levels_resource(this, levels);
+}
+
+/// Default absolute VRAM headroom kept free of texture copies on <= 8 GiB cards
+/// (512 MiB; `REDHEX_TEXTURE_KEEP_FREE_MB`, ported from Darner `3fed39f8`).
+pub(crate) const SMALL_CARD_HEADROOM_MB: u64 = 512;
+
+/// Pure ceiling computation for texture room admission: enforces the minimum of
+/// the percentage ceiling (`effective_percent`) and an absolute headroom floor
+/// `budget - max(headroom, 2%)` (`REDHEX_TEXTURE_KEEP_FREE_MB`, `0` disables).
+/// An explicit `REDHEX_TEXTURE_ROOM_PERCENT` override takes precedence.
+#[cfg(any(windows, test))]
+pub(crate) fn room_limit_bytes(
+    budget: u64,
+    effective_percent: u64,
+    keep_free_override: Option<u64>,
+    explicit_room_percent: bool,
+) -> u64 {
+    let pct_limit = (budget / 100).saturating_mul(effective_percent);
+    if explicit_room_percent {
+        return pct_limit;
+    }
+    let default_headroom = SMALL_CARD_HEADROOM_MB << 20;
+    let headroom = match keep_free_override {
+        Some(0) => return pct_limit,
+        Some(bytes) => bytes,
+        None => default_headroom,
+    };
+    let abs_limit = budget.saturating_sub(headroom.max(budget / 50));
+    pct_limit.min(abs_limit)
+}
+
+/// Optional `REDHEX_TEXTURE_KEEP_FREE_MB` override in bytes (`Some(0)` = off).
+#[cfg(windows)]
+fn keep_free_bytes_override() -> Option<u64> {
+    static KEEP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| {
+        crate::residency::env_override_u64("REDHEX_TEXTURE_KEEP_FREE_MB")
+            .map(|mb| mb.min(8192) << 20)
+    })
+}
+
+#[cfg(windows)]
+fn explicit_room_percent() -> bool {
+    static EXPLICIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *EXPLICIT.get_or_init(|| crate::residency::env_override_u64("REDHEX_TEXTURE_ROOM_PERCENT").is_some())
 }
 
 #[cfg(windows)]
@@ -2002,8 +2165,9 @@ fn room_now(memory: Option<[u64; 4]>) -> bool {
             // first: textures stop three points earlier, so the card keeps
             // room for them (`crate::shadow::ram_tight`).
             let percent = if crate::shadow::ram_tight() { room_percent().saturating_sub(3) } else { room_percent() };
+            let limit = room_limit_bytes(budget, percent, keep_free_bytes_override(), explicit_room_percent());
             used.saturating_sub(crate::pool::texture_room()) + crate::shadow::card_room_kept() + targets_room_kept()
-                < budget / 100 * percent
+                < limit
         }
         None => filled < WITHOUT_BUDGET,
     }
@@ -2067,7 +2231,7 @@ pub(crate) fn room_lately() -> bool {
 /// 1 MiB up take 449 MB more of the card than before (941 against 492),
 /// and 94 gives the textures about that much back.
 #[cfg(windows)]
-fn room_percent() -> u64 {
+pub(crate) fn room_percent() -> u64 {
     static PERCENT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *PERCENT.get_or_init(|| {
         crate::residency::env_override_u64("REDHEX_TEXTURE_ROOM_PERCENT")
@@ -2404,6 +2568,7 @@ pub(crate) fn let_go_idle() {
             && idle_ms >= last_idle
             && now_sweep < last_empty.saturating_add(EMPTY_PRESSURE_SWEEP_COOLDOWN_MS)
         {
+            reclaim_for_reduced(now_sweep);
             return;
         }
     }
@@ -2516,6 +2681,7 @@ pub(crate) fn let_go_idle() {
                     crate::texture::unstage(at as This);
                     r.host.wanted.store(u32::MAX, Relaxed);
                     r.host.used.store(0, Relaxed);
+                    r.host.reduced.store(0, Relaxed);
                     made.take()
                 } else {
                     None
@@ -2578,6 +2744,228 @@ pub(crate) fn let_go_idle() {
                 first.unwrap_or(0)
             )
         });
+    }
+    drop(members);
+    drop(all);
+    reclaim_for_reduced(now_sweep);
+}
+
+#[cfg(any(windows, test))]
+const RECLAIM_IDLE_MS: u64 = 1_000;
+#[cfg(any(windows, test))]
+const RECLAIM_IDLE_FRAMES: u64 = 30;
+#[cfg(any(windows, test))]
+const RECLAIM_CAP_BYTES: u64 = 32 << 20;
+#[cfg(any(windows, test))]
+const RECLAIM_COOLDOWN_MS: u64 = 250;
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReclaimAction {
+    None,
+    PromoteOnly { budget: u64 },
+    EvictAndPromote { budget: u64 },
+}
+
+/// Pure policy deciding whether to evict idle full textures by LRU to
+/// restore waiting reduced mip levels, and with what per-pass byte cap.
+#[cfg(any(windows, test))]
+fn reclaim_plan(
+    waiting: usize,
+    asks_delta: u64,
+    room: bool,
+    now_ms: u64,
+    last_empty_ms: u64,
+) -> ReclaimAction {
+    if waiting == 0 {
+        return ReclaimAction::None;
+    }
+    if room {
+        return ReclaimAction::PromoteOnly { budget: RECLAIM_CAP_BYTES };
+    }
+    if asks_delta == 0 {
+        return ReclaimAction::None;
+    }
+    if last_empty_ms != 0 && now_ms < last_empty_ms.saturating_add(RECLAIM_COOLDOWN_MS) {
+        return ReclaimAction::None;
+    }
+    ReclaimAction::EvictAndPromote { budget: RECLAIM_CAP_BYTES }
+}
+
+/// Reclaims idle full-resolution textures (LRU, >= ~1 s / 30 frames, capped
+/// per sweep with hysteresis) when reduced textures are waiting for levels
+/// under `!LAST_ROOM`, and promotes waiting reduced textures with the freed
+/// (or available) room.
+#[cfg(windows)]
+fn reclaim_for_reduced(now_ms: u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if pressure_levels() == 0 || !held_only() {
+        return;
+    }
+    static LAST_ASKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static LAST_EMPTY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    let waiting: Vec<usize> = REDUCED_WAITING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .copied()
+        .collect();
+    let asks_now = REDUCED_COUNTS[2].load(Relaxed);
+    let asks_prev = LAST_ASKS.load(Relaxed);
+    let asks_delta = asks_now.saturating_sub(asks_prev);
+    let room = LAST_ROOM.load(Relaxed);
+    let action = reclaim_plan(waiting.len(), asks_delta, room, now_ms, LAST_EMPTY_MS.load(Relaxed));
+    if action == ReclaimAction::None {
+        return;
+    }
+
+    let mut freed = 0u64;
+    let mut left_sweep = Vec::new();
+    let mut drop_waiting = Vec::new();
+    let mut promoted_starts = Vec::new();
+
+    let all = textures();
+    if let ReclaimAction::EvictAndPromote { budget } = action {
+        LAST_ASKS.store(asks_now, Relaxed);
+        let members = resident_sweep().then(|| sweep_members().clone());
+        let eligible = members.as_ref().unwrap_or(&*all);
+        let mut candidates: Vec<(u64, usize)> = Vec::new();
+        for &at in eligible.iter().take(16_384) {
+            // SAFETY: `all` holds every live texture address.
+            let r = unsafe { &*(at as *const Resource) };
+            let used = r.host.used.load(Relaxed);
+            if used != 0
+                && r.host.reduced.load(Relaxed) == 0
+                && fills(&r.desc)
+                && !crate::texture::host_wrote(at)
+                && crate::host::long_ago(used, RECLAIM_IDLE_MS, RECLAIM_IDLE_FRAMES)
+            {
+                candidates.push((used & 0xffff_ffff, at));
+            }
+        }
+        candidates.sort_unstable();
+        for (_, at) in candidates {
+            if freed >= budget {
+                break;
+            }
+            // SAFETY: as above.
+            let r = unsafe { &*(at as *const Resource) };
+            let gone = {
+                let mut made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
+                let full_idle = made.as_ref().is_some_and(|(host, _)| {
+                    host.base == 0
+                        && r.host.reduced.load(Relaxed) == 0
+                        && crate::host::long_ago(r.host.used.load(Relaxed), RECLAIM_IDLE_MS, RECLAIM_IDLE_FRAMES)
+                        && std::sync::Arc::strong_count(host) == 1
+                        && crate::host::references(&host.texture) == 1
+                });
+                if full_idle {
+                    crate::texture::unstage(at as This);
+                    r.host.wanted.store(u32::MAX, Relaxed);
+                    r.host.used.store(0, Relaxed);
+                    r.host.reduced.store(0, Relaxed);
+                    made.take()
+                } else {
+                    None
+                }
+            };
+            if let Some((host, _)) = gone {
+                if members.is_some() {
+                    left_sweep.push(at);
+                }
+                r.host.gone.store(true, Relaxed);
+                KINDS[2].fetch_add(1, Relaxed);
+                KINDS[3].fetch_add(host.bytes, Relaxed);
+                freed += host.bytes;
+                crate::host::retire(host);
+            }
+        }
+        for at in left_sweep {
+            // SAFETY: as above; `all` is still held.
+            let r = unsafe { &*(at as *const Resource) };
+            let made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
+            if made.is_none() {
+                sweep_members().remove(&at);
+            }
+        }
+        if freed == 0 {
+            LAST_EMPTY_MS.store(now_ms, Relaxed);
+        } else {
+            LAST_EMPTY_MS.store(0, Relaxed);
+        }
+    }
+
+    let promote_budget = match action {
+        ReclaimAction::PromoteOnly { budget } => budget,
+        ReclaimAction::EvictAndPromote { budget } => freed.min(budget),
+        ReclaimAction::None => 0,
+    };
+    if promote_budget > 0 {
+        let mut spent = 0u64;
+        let mut sweep_remove = Vec::new();
+        for at in waiting {
+            if !all.contains(&at) {
+                drop_waiting.push(at);
+                continue;
+            }
+            // SAFETY: `all` holds every live texture address.
+            let r = unsafe { &*(at as *const Resource) };
+            if r.host.reduced.load(Relaxed) == 0 {
+                drop_waiting.push(at);
+                continue;
+            }
+            let est = footprint(&r.desc).map_or(0, |f| f.size);
+            if spent > 0 && spent + est > promote_budget {
+                continue;
+            }
+            let mut made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
+            if r.host.reduced.load(Relaxed) == 0 || made.is_none() {
+                if r.host.reduced.load(Relaxed) == 0 {
+                    drop_waiting.push(at);
+                }
+                continue;
+            }
+            r.host.reduced.store(0, Relaxed);
+            REDUCED_COUNTS[1].fetch_add(1, Relaxed);
+            let want = r.host.wanted.load(Relaxed);
+            if want == u32::MAX {
+                r.host.wanted.store(0, Relaxed);
+            }
+            crate::texture::unstage(at as This);
+            r.host.grown.store(true, Relaxed);
+            HELD[2].fetch_add(1, Relaxed);
+            if let Some(old) = made.take() {
+                r.host.used.store(0, Relaxed);
+                if resident_sweep() && old.0.filled {
+                    sweep_remove.push(at);
+                }
+                REPLACED.lock().unwrap_or_else(|e| e.into_inner()).push((crate::host::moment(), old));
+            }
+            drop(made);
+            spent += est.max(1);
+            drop_waiting.push(at);
+            if r.host.placed.load(Relaxed) {
+                promoted_starts.push(r.data() as u64);
+            }
+        }
+        if !sweep_remove.is_empty() {
+            let mut members = sweep_members();
+            for at in sweep_remove {
+                members.remove(&at);
+            }
+        }
+    }
+    drop(all);
+
+    if !drop_waiting.is_empty() {
+        let mut set = REDUCED_WAITING.lock().unwrap_or_else(|e| e.into_inner());
+        for at in drop_waiting {
+            set.remove(&at);
+        }
+    }
+    for start in promoted_starts {
+        crate::descriptor::host::levels_promoted(start);
     }
 }
 
@@ -3181,6 +3569,7 @@ impl Drop for Resource {
         // in it, under its lock.
         if self.desc.dimension != BUFFER {
             let address = std::ptr::from_ref::<Resource>(self) as usize;
+            REDUCED_WAITING.lock().unwrap_or_else(|e| e.into_inner()).remove(&address);
             crate::texback::released(address);
             crate::texlate::gone(address);
             if resident_sweep() && fills(&self.desc) {
@@ -4106,7 +4495,7 @@ mod tests {
         assert_eq!(
             info,
             AllocationInfo {
-                size: KIB_64 + size(&descs[1]).unwrap(),
+                size: (KIB_64 + size(&descs[1]).unwrap()).next_multiple_of(KIB_64),
                 alignment: KIB_64
             }
         );
@@ -5242,11 +5631,136 @@ float4 lit() : SV_Target { return 1.0; }
         assert_eq!(PLACED_SIZES.with(|k| k.borrow().len()), known);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn first_mip_and_base_level_handle_2d_arrays_and_cubes() {
+        assert_eq!(first_mip(&[0, 4, 0, 0, 3]), 3);
+        assert_eq!(first_mip(&[0, 5, 0, 0, 2]), 2);
+        assert_eq!(first_mip(&[0, 9, 0, 0, 1]), 1);
+        assert_eq!(first_mip(&[0, 10, 0, 0, 4]), 4);
+        assert_eq!(first_mip(&[0, 8, 0, 0, 4]), 0);
+        // 256x256x6 cubemap, BC7 (98), 9 mips, linear/micro layout.
+        let mut cube = ResourceDesc {
+            dimension: 3,
+            alignment: 0,
+            width: 256,
+            height: 256,
+            depth_or_array_size: 6,
+            mip_levels: 9,
+            format: 98,
+            sample_count: 1,
+            sample_quality: 0,
+            layout: 0,
+            flags: 0,
+        };
+        assert_eq!(base_level(&cube, 2), 2);
+        // 3D textures stay at base 0.
+        cube.dimension = 4;
+        assert_eq!(base_level(&cube, 2), 0);
+    }
+
+    #[test]
+    fn reclaim_plan_respects_waiting_room_asks_and_hysteresis() {
+        assert_eq!(reclaim_plan(0, 5, false, 1000, 0), ReclaimAction::None);
+        assert_eq!(reclaim_plan(0, 5, true, 1000, 0), ReclaimAction::None);
+        assert_eq!(
+            reclaim_plan(3, 0, true, 1000, 0),
+            ReclaimAction::PromoteOnly { budget: RECLAIM_CAP_BYTES }
+        );
+        assert_eq!(reclaim_plan(3, 0, false, 1000, 0), ReclaimAction::None);
+        assert_eq!(
+            reclaim_plan(3, 4, false, 1000, 0),
+            ReclaimAction::EvictAndPromote { budget: RECLAIM_CAP_BYTES }
+        );
+        // Hysteresis cooldown blocks back-to-back empty eviction scans.
+        assert_eq!(reclaim_plan(3, 4, false, 1100, 1000), ReclaimAction::None);
+        assert_eq!(
+            reclaim_plan(3, 4, false, 1000 + RECLAIM_COOLDOWN_MS, 1000),
+            ReclaimAction::EvictAndPromote { budget: RECLAIM_CAP_BYTES }
+        );
+    }
+
     #[cfg(all(windows, feature = "diagnostics"))]
     #[test]
     fn placed_twins_stop_at_the_cap() {
         assert!(twin_room(0));
         assert!(twin_room(65_535));
         assert!(!twin_room(65_536));
+    }
+
+    #[test]
+    fn room_limit_keeps_absolute_headroom_and_honors_overrides() {
+        const MIB: u64 = 1 << 20;
+        let b8 = 7_600 * MIB;
+        let b12 = 11_200 * MIB;
+        let b16 = 15_450 * MIB;
+        let b24 = 23_500 * MIB;
+
+        // 8 GB tier (65% policy vs 512 MiB headroom): 65% is already stricter;
+        // if percent were higher (95%), 512 MiB headroom still caps at budget - 512 MiB.
+        assert_eq!(room_limit_bytes(b8, 65, None, false), (b8 / 100) * 65);
+        assert_eq!(room_limit_bytes(b8, 95, None, false), b8 - 512 * MIB);
+
+        // 12 GB tier (91% policy leaves ~1008 MiB > 512 MiB).
+        assert_eq!(room_limit_bytes(b12, 91, None, false), (b12 / 100) * 91);
+
+        // 16 GB tier (97% leaves ~463 MiB; max(512 MiB, 2%) ensures >= 512 MiB free, still > 96.5%).
+        let lim16 = room_limit_bytes(b16, 97, None, false);
+        assert_eq!(lim16, b16 - 512 * MIB);
+        assert!(lim16 * 100 / b16 >= 96);
+
+        // 24 GB tier (96% policy leaves ~940 MiB > 512 MiB).
+        assert_eq!(room_limit_bytes(b24, 96, None, false), (b24 / 100) * 96);
+
+        // Explicit REDHEX_TEXTURE_KEEP_FREE_MB=0 restores pure percentage line.
+        assert_eq!(room_limit_bytes(b16, 97, Some(0), false), (b16 / 100) * 97);
+
+        // Custom keep-free override (1024 MiB) caps tighter.
+        assert_eq!(room_limit_bytes(b16, 97, Some(1024 * MIB), false), b16 - 1024 * MIB);
+
+        // Explicit REDHEX_TEXTURE_ROOM_PERCENT wins over keep-free headroom.
+        assert_eq!(room_limit_bytes(b16, 97, None, true), (b16 / 100) * 97);
+    }
+
+    #[test]
+    fn allocation_info_rounds_total_to_largest_resource_alignment() {
+        let msaa = ResourceDesc {
+            sample_count: 4,
+            alignment: MIB_4,
+            flags: 1,
+            ..texture(1, 1, 28, 1)
+        };
+        let small = buffer(1);
+        let large = footprint(&msaa).unwrap();
+        assert_eq!(large, AllocationInfo { size: MIB_4, alignment: MIB_4 });
+        for (descs, expected) in [
+            ([msaa, small, small], 2 * MIB_4),
+            ([small, msaa, small], 3 * MIB_4),
+            ([small, small, msaa], 2 * MIB_4),
+        ] {
+            let total = place(descs.iter(), |_, _| {});
+            assert_eq!(total, AllocationInfo { size: expected, alignment: MIB_4 });
+            let mut info = AllocationInfo { size: 0, alignment: 0 };
+            allocation_info(&mut info, std::ptr::null(), 0, descs.len() as u32, descs.as_ptr());
+            assert_eq!(info, total);
+        }
+        let descs = [msaa, small, small].map(|desc| ResourceDesc1 {
+            desc,
+            mip_region: [0; 3],
+        });
+        let mut each: [AllocationInfo1; 3] = std::array::from_fn(|_| AllocationInfo1 {
+            offset: 0,
+            alignment: 0,
+            size: 0,
+        });
+        let mut total = AllocationInfo { size: 0, alignment: 0 };
+        allocation_info2(&mut total, std::ptr::null(), 0, 3, descs.as_ptr(), each.as_mut_ptr());
+        assert_eq!(total, AllocationInfo { size: 2 * MIB_4, alignment: MIB_4 });
+        assert_eq!([each[0].offset, each[1].offset, each[2].offset], [0, MIB_4, MIB_4 + KIB_64]);
+
+        // Overflow returns the documented invalid sentinel rather than panicking.
+        let huge = ResourceDesc { width: u64::MAX - 15, ..buffer(1) };
+        let over = place([huge, huge].iter(), |_, _| {});
+        assert_eq!(over, AllocationInfo { size: u64::MAX, alignment: 0 });
     }
 }

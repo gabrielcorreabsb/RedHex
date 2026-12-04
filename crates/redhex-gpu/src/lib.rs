@@ -21,6 +21,8 @@ mod tally;
 #[cfg(windows)]
 mod ambient;
 #[cfg(windows)]
+mod antilag;
+#[cfg(windows)]
 mod lightprobe;
 #[cfg(windows)]
 mod texlate;
@@ -39,6 +41,8 @@ mod copystat;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod faultbook;
 #[cfg(windows)]
+mod constring;
+#[cfg(windows)]
 mod cores;
 pub mod descriptor;
 pub mod device;
@@ -52,6 +56,8 @@ pub mod fence;
 pub mod frame;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod book;
+#[cfg(windows)]
+mod feedback;
 #[cfg(windows)]
 mod framegen;
 #[cfg(windows)]
@@ -89,6 +95,7 @@ pub mod queue;
 pub mod replay;
 #[cfg(windows)]
 mod residency;
+pub mod rhi_stats;
 pub mod resource;
 pub mod root;
 #[cfg(windows)]
@@ -105,6 +112,8 @@ mod shadow;
 mod tiles;
 pub mod signature;
 mod switch;
+#[cfg(all(test, windows))]
+mod synth_bench;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod ab;
 #[cfg(windows)]

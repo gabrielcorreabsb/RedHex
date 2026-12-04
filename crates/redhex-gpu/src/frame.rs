@@ -200,6 +200,10 @@ pub(crate) extern "system" fn wait(
         wait = Duration::ZERO;
     }
     let _called = crate::timeline::span("the title's frame wait");
+    #[cfg(windows)]
+    if origin {
+        crate::antilag::frame_start();
+    }
     let hr = if wait > limit {
         if !limit.is_zero() {
             sleep_precise(limit);

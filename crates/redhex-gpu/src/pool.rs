@@ -154,16 +154,16 @@ impl Ripe {
 static UNRIPE: AtomicU64 = AtomicU64::new(0);
 
 /// The free ranges of a block: start and length, never two that touch.
-struct Ranges(BTreeMap<u64, u64>);
+pub(crate) struct Ranges(BTreeMap<u64, u64>);
 
 impl Ranges {
-    fn new(size: u64) -> Ranges {
+    pub(crate) fn new(size: u64) -> Ranges {
         Ranges(BTreeMap::from([(0, size)]))
     }
 
     /// The lowest place for `len` bytes at a multiple of `align`.
     #[cfg(test)]
-    fn take(&mut self, len: u64, align: u64) -> Option<u64> {
+    pub(crate) fn take(&mut self, len: u64, align: u64) -> Option<u64> {
         let (start, size, at) = self.0.iter().find_map(|(&start, &size)| {
             let at = start.next_multiple_of(align);
             (at + len <= start + size).then_some((start, size, at))
@@ -182,7 +182,7 @@ impl Ranges {
     /// (best-fit, tie-breaking by lowest offset). Reduces internal block
     /// fragmentation so low-occupancy tail blocks drain to empty and return
     /// physical VRAM to WDDM.
-    fn take_best_fit(&mut self, len: u64, align: u64) -> Option<u64> {
+    pub(crate) fn take_best_fit(&mut self, len: u64, align: u64) -> Option<u64> {
         let mut best: Option<(u64, u64, u64)> = None;
         for (&start, &size) in &self.0 {
             let at = start.next_multiple_of(align);
@@ -201,7 +201,7 @@ impl Ranges {
         Some(at)
     }
 
-    fn give(&mut self, mut start: u64, mut len: u64) {
+    pub(crate) fn give(&mut self, mut start: u64, mut len: u64) {
         if let Some((&before, &size)) = self.0.range(..start).next_back()
             && before + size == start
         {
@@ -214,7 +214,7 @@ impl Ranges {
         self.0.insert(start, len);
     }
 
-    fn whole(&self, size: u64) -> bool {
+    pub(crate) fn whole(&self, size: u64) -> bool {
         self.0.get(&0) == Some(&size)
     }
 }
@@ -656,12 +656,11 @@ pub(crate) const USE_TIGHT_ALIGNMENT: i32 = 0x400;
 /// Whether resources may be created with tight alignment: `REDHEX_TIGHT_ALIGNMENT=1`,
 /// and the card says it supports it (`D3D12_FEATURE_D3D12_TIGHT_ALIGNMENT`,
 /// tier 1 or better). Off by default: the 4 KiB small placements above
-/// already carry a device-loss history, and the tighter buffer alignments
-/// (the sizeable win: placed buffers from 64 KiB to 256 B, committed ones
-/// to 4 KiB) are created in `host.rs`, another lane's. What this covers is
-/// placed textures in blocks ([`texture`]) and committed host textures
-/// (`crate::resource`): where the card allows less than 64 KiB, the blocks
-/// pack tighter. Reserved textures cannot take it (their 64 KiB swizzle
+/// already carry a device-loss history. What this covers is placed textures
+/// in blocks ([`texture`]), committed host textures (`crate::resource`):
+/// where the card allows less than 64 KiB, the blocks pack tighter; and the
+/// host's committed buffers ([`tight_buffer`], `host.rs`: 4 KiB each instead
+/// of 64 KiB). Reserved textures cannot take it (their 64 KiB swizzle
 /// layouts are `E_INVALIDARG`), nor cross-adapter heaps.
 pub(crate) fn tight_alignment(device: &ID3D12Device) -> bool {
     #[cfg(feature = "diagnostics")]
@@ -673,8 +672,50 @@ pub(crate) fn tight_alignment(device: &ID3D12Device) -> bool {
         && tight_supported(device)
 }
 
+/// The most a committed buffer created with [`USE_TIGHT_ALIGNMENT`] may be
+/// aligned to (the spec's committed-resource table: 4 KiB, VidMM's
+/// granularity). An app-supplied `Alignment` above it is `E_INVALIDARG`.
+const TIGHT_COMMITTED_BUFFER_MAX: u64 = 4 << 10;
+
+/// Whether a committed buffer of `desc` in a heap with `heap_flags` may be
+/// created with [`USE_TIGHT_ALIGNMENT`], by the rules of
+/// `.refs/DirectX-Specs/d3d/D3D12TightPlacedResourceAlignment.md`: a row-major
+/// buffer; neither the resource's `ALLOW_CROSS_ADAPTER` nor the heap's
+/// `SHARED_CROSS_ADAPTER` (cross-adapter memory must stay at 64 KiB); no
+/// `ALLOW_SIMULTANEOUS_ACCESS` (a texture-only flag, refused with buffers);
+/// no acceleration structure (left at its own 256 B rule, untested here);
+/// and an `Alignment` of 0 or a power of two no larger than the committed
+/// maximum. Pure, for the tests.
+pub(crate) fn tight_buffer_eligible(desc: &D3D12_RESOURCE_DESC, heap_flags: D3D12_HEAP_FLAGS) -> bool {
+    const ACCELERATION_STRUCTURE: i32 = 0x1000;
+    let refused = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER.0
+        | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS.0
+        | ACCELERATION_STRUCTURE;
+    desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER
+        && desc.Layout == D3D12_TEXTURE_LAYOUT_ROW_MAJOR
+        && desc.Flags.0 & refused == 0
+        && heap_flags.0 & D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER.0 == 0
+        && (desc.Alignment == 0
+            || (desc.Alignment.is_power_of_two() && desc.Alignment <= TIGHT_COMMITTED_BUFFER_MAX))
+}
+
+/// `desc` with [`USE_TIGHT_ALIGNMENT`] added when `REDHEX_TIGHT_ALIGNMENT=1`
+/// is on and supported ([`tight_alignment`]) and the buffer is eligible
+/// ([`tight_buffer_eligible`]); `None` when it stays as it is. Committed
+/// buffers then take 4 KiB instead of 64 KiB each.
+pub(crate) fn tight_buffer(
+    device: &ID3D12Device,
+    desc: &D3D12_RESOURCE_DESC,
+    heap_flags: D3D12_HEAP_FLAGS,
+) -> Option<D3D12_RESOURCE_DESC> {
+    if !tight_buffer_eligible(desc, heap_flags) || !tight_alignment(device) {
+        return None;
+    }
+    Some(D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAGS(desc.Flags.0 | USE_TIGHT_ALIGNMENT), ..*desc })
+}
+
 /// Whether the card reports tight-alignment support (tier 1 or better).
-fn tight_supported(device: &ID3D12Device) -> bool {
+pub(crate) fn tight_supported(device: &ID3D12Device) -> bool {
     static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *SUPPORTED.get_or_init(|| {
         // `D3D12_FEATURE_DATA_TIGHT_ALIGNMENT`: one tier field.
@@ -940,6 +981,117 @@ pub(crate) unsafe fn texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn plain_buffer(flags: D3D12_RESOURCE_FLAGS) -> D3D12_RESOURCE_DESC {
+        D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width: 4096,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            Flags: flags,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn tight_buffers_take_plain_and_unordered_access_buffers() {
+        for flags in [D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE] {
+            assert!(tight_buffer_eligible(&plain_buffer(flags), D3D12_HEAP_FLAG_NONE), "{flags:?}");
+            assert!(tight_buffer_eligible(&plain_buffer(flags), D3D12_HEAP_FLAG_CREATE_NOT_RESIDENT), "{flags:?}");
+        }
+    }
+
+    #[test]
+    fn tight_buffers_refuse_cross_adapter_simultaneous_and_textures() {
+        let cross = plain_buffer(D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER);
+        assert!(!tight_buffer_eligible(&cross, D3D12_HEAP_FLAG_NONE));
+        let plain = plain_buffer(D3D12_RESOURCE_FLAG_NONE);
+        assert!(!tight_buffer_eligible(&plain, D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER));
+        let simultaneous = plain_buffer(D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS);
+        assert!(!tight_buffer_eligible(&simultaneous, D3D12_HEAP_FLAG_NONE));
+        let structure = plain_buffer(D3D12_RESOURCE_FLAGS(0x1000));
+        assert!(!tight_buffer_eligible(&structure, D3D12_HEAP_FLAG_NONE));
+        let texture = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
+            ..plain
+        };
+        assert!(!tight_buffer_eligible(&texture, D3D12_HEAP_FLAG_NONE));
+        let swizzled = D3D12_RESOURCE_DESC { Layout: D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE, ..plain };
+        assert!(!tight_buffer_eligible(&swizzled, D3D12_HEAP_FLAG_NONE));
+    }
+
+    #[test]
+    fn tight_buffers_take_only_alignments_the_committed_table_allows() {
+        let at = |alignment| D3D12_RESOURCE_DESC { Alignment: alignment, ..plain_buffer(D3D12_RESOURCE_FLAG_NONE) };
+        for ok in [0, 8, 16, 256, 4096] {
+            assert!(tight_buffer_eligible(&at(ok), D3D12_HEAP_FLAG_NONE), "{ok}");
+        }
+        // Over the committed maximum, or not a power of two: E_INVALIDARG.
+        for bad in [8192, 65536, 3, 4095, 4097] {
+            assert!(!tight_buffer_eligible(&at(bad), D3D12_HEAP_FLAG_NONE), "{bad}");
+        }
+    }
+
+    /// On the PC's adapter and the software one, each that reports tier 1
+    /// (the software adapter does not, as of 10.0.26100): a committed buffer
+    /// made with the flag is accepted, and its allocation is no bigger and
+    /// no more aligned than without the flag.
+    #[test]
+    fn tight_committed_buffer_is_made_and_no_bigger() {
+        let _turn = crate::indirect::tests::warp_turn();
+        let card = {
+            let mut device: Option<ID3D12Device> = None;
+            // SAFETY: plain device creation on the default adapter, if any.
+            unsafe {
+                windows::Win32::Graphics::Direct3D12::D3D12CreateDevice(
+                    None,
+                    windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0,
+                    &mut device,
+                )
+                .ok()
+                .and(device)
+            }
+        };
+        // (`tight_supported` answers once per process: asked of each
+        // device directly here.)
+        let tier = |device: &ID3D12Device| {
+            let mut tier = 0i32;
+            // SAFETY: a plain query into a value of its size.
+            let asked = unsafe { device.CheckFeatureSupport(D3D12_FEATURE(54), (&raw mut tier).cast(), 4) };
+            asked.is_ok() && tier >= 1
+        };
+        for device in [card, crate::inplace::tests::warp()].into_iter().flatten().filter(|d| tier(d)) {
+            tight_buffer_made(&device);
+        }
+    }
+
+    fn tight_buffer_made(device: &ID3D12Device) {
+        let plain = D3D12_RESOURCE_DESC { Width: 1000, ..plain_buffer(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS) };
+        let tight = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAGS(plain.Flags.0 | USE_TIGHT_ALIGNMENT), ..plain };
+        // SAFETY: plain queries and creation on a device of our own.
+        unsafe {
+            let loose = device.GetResourceAllocationInfo(0, &[plain]);
+            let packed = device.GetResourceAllocationInfo(0, &[tight]);
+            assert!(packed.SizeInBytes <= loose.SizeInBytes, "{} > {}", packed.SizeInBytes, loose.SizeInBytes);
+            assert!(packed.Alignment <= loose.Alignment);
+            let mut made: Option<ID3D12Resource> = None;
+            device
+                .CreateCommittedResource(
+                    &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+                    D3D12_HEAP_FLAG_NONE,
+                    &tight,
+                    D3D12_RESOURCE_STATE_COMMON,
+                    None,
+                    &mut made,
+                )
+                .expect("a tight committed buffer");
+            assert!(made.is_some());
+        }
+    }
 
     #[test]
     fn reusable_bytes_exclude_reserved_and_resting_pieces() {

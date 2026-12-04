@@ -24,9 +24,11 @@ Repos para comparação arquitetural, auditoria de RHI e triagem de patches de C
 
 | Repositório | Link | O que o Agente deve analisar |
 | :--- | :--- | :--- |
-| **eikkapine/jaxe** *(Upstream base)* | https://github.com/eikkapine/jaxe | Conferir commits recentes de reuso de memória de upload, eviction em placas de 16 GB e frame pacing antes de portar patches externos duplicados. |
-| **TrustNo1-Coder/Darner** | https://codeberg.org/TrustNo1-Coder/Darner | Auditar patches de DirectStorage, detiling, gerenciamento de upload/readback e otimizações de CPU (descartar o que for específico de NVIDIA/DLSS ou que conflite com `LOW_HOLD` / `REDHEX_PIPELINE_WAIT_MS=16`). |
+| **eikkapine/jaxe** *(Upstream base)* | https://github.com/eikkapine/jaxe | Desde 2026-12-03 publicado como dois snapshots de um commit só: `main` (NVIDIA) e `amd` (AMD, o nosso alvo; `upstream/amd`). Conferir commits recentes de reuso de memória de upload, eviction em placas de 16 GB e frame pacing antes de portar patches externos duplicados. |
+| **tyr0nsur/Darner** | https://github.com/tyr0nsur/Darner (antes em codeberg.org/TrustNo1-Coder/Darner, arquivado) | Auditar patches de DirectStorage, detiling, gerenciamento de upload/readback e otimizações de CPU (descartar o que for específico de NVIDIA/DLSS ou que conflite com `LOW_HOLD` / `REDHEX_PIPELINE_WAIT_MS=16`). |
 | **readmet3xt-lab/foxhound** | https://github.com/readmet3xt-lab/foxhound | Referência de batching de submissão, async submit e reserva de memória; adaptar sempre para AMD RDNA4 e validar com replay. |
+| **SandBar-developer/VIctory-SandBar** | https://github.com/SandBar-developer/VIctory-SandBar | Remote `sandbar`: pool de texturas (`POOL_SMALL`), conjunto coerente do pool, reservas no `xmem`; medições deles são de RTX 3080. |
+| **lobomfz/VIctory-xmem** | https://github.com/lobomfz/VIctory-xmem | Sem remote: foco em Linux/vkd3d e modo de benchmark; só consulta. |
 | **xcl-dev/xcl** | https://github.com/xcl-dev/xcl | Camada de compatibilidade Xbox Series independente; útil como referência cruzada para comportamento de runtime, `XMem` e chamadas de sistema. |
 | **ZigZagBoi1/ScarlettPort** | https://github.com/ZigZagBoi1/ScarlettPort | Referência de controle de render scale e watchdog/TDR. |
 

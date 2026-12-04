@@ -180,8 +180,8 @@
       "key": "REDHEX_HEAP_RECHECK",
       "label": "Heap Recheck",
       "category": "Experimental",
-      "summary": "Re-checks descriptor heap entries for changes. Turning OFF (0) saves CPU in Wave 13 FPS profile.",
-      "impact": "Part of Wave 13 FPS experimental profile.",
+      "summary": "Looks again at the memory of textures picked by index after their upload, and uploads them again when the game changed them without notice. OFF (0) saves a little CPU but leaves such textures stale (stains, pop-in) for the rest of the session.",
+      "impact": "Keep ON. Turn OFF only to test whether rechecks cost CPU.",
       "default": "1",
       "allowed": [
         "1",
@@ -224,6 +224,148 @@
       "allowed": [
         "0",
         "1"
+      ]
+    },
+    {
+      "key": "REDHEX_LOD_SCALE",
+      "label": "Base LOD Scale",
+      "category": "Experimental",
+      "summary": "Overrides the title's base world LOD scale (valid range: >0 to 2.0; 1.0 = stock, empty = off). Lower values draw less distant detail.",
+      "impact": "Applied only on the verified retail build after validating the initial float. Leave blank for stock LOD.",
+      "default": "",
+      "allowed": [
+        "",
+        "0.5",
+        "0.75",
+        "1.0"
+      ]
+    },
+    {
+      "key": "REDHEX_ANTILAG2",
+      "label": "AMD Radeon Anti-Lag 2",
+      "category": "Display",
+      "summary": "Integrates AMD Radeon Anti-Lag 2 frame-pacing markers to minimize input-to-display latency on RDNA GPUs.",
+      "impact": "Automatically ignored by the runtime while FidelityFX Frame Generation is enabled. Best tested with Frame Generation OFF.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_WAITABLE_SWAPCHAIN",
+      "label": "Waitable Swapchain Latency",
+      "category": "Display",
+      "summary": "Creates a DXGI frame-latency waitable object on the runtime's swap chain and limits queued frames (1, 2, or 3).",
+      "impact": "Lower values tighten pacing; waits appear on the F3 debug page's RHI row. Does not apply to the Frame Generation swap chain.",
+      "default": "",
+      "allowed": [
+        "",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "key": "REDHEX_TEXTURE_KEEP_FREE_MB",
+      "label": "VRAM Headroom Margin (MiB)",
+      "category": "Memory",
+      "summary": "Reserves an absolute VRAM safety margin (budget minus max(margin, 2%)) before evicting textures. 0 disables the absolute margin; blank uses the built-in 512 MiB floor.",
+      "impact": "Higher margins help avoid DXGI budget overcommit on 8-12 GB cards at the cost of earlier mip eviction.",
+      "default": "",
+      "allowed": [
+        "",
+        "0",
+        "256",
+        "512",
+        "1024",
+        "2048"
+      ]
+    },
+    {
+      "key": "REDHEX_TIGHT_ALIGNMENT",
+      "label": "D3D12 Tight Alignment",
+      "category": "RDNA4",
+      "summary": "Uses D3D12 tight alignment (4 KiB instead of 64 KiB) for pooled textures and committed buffers when the GPU/driver reports Tier 1 support.",
+      "impact": "Reduces VRAM fragmentation and padding waste on RDNA 4 / Agility SDK 1.615+.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_ENHANCED_BARRIERS",
+      "label": "D3D12 Enhanced Barriers",
+      "category": "RDNA4",
+      "summary": "Switches buffer and copy-list synchronization to ID3D12GraphicsCommandList7::Barrier where supported by the GPU and list.",
+      "impact": "Modernizes GPU barrier batching on RDNA 4; falls back cleanly to legacy barriers if unsupported.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_CONST_RING_UPLOAD",
+      "label": "VRAM Constant Ring Upload",
+      "category": "RDNA4",
+      "summary": "Allocates per-draw constants from an 8 MiB GPU_UPLOAD ring in VRAM (ReBAR) instead of system-RAM command-list scratch.",
+      "impact": "Reduces PCIe constant-upload overhead on ReBAR-enabled RDNA GPUs.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_ROOT_CONSTANTS_FIRST",
+      "label": "Root Constants First",
+      "category": "RDNA4",
+      "summary": "Places each shader stage's root constants first in host root signatures and denies unused shader stages.",
+      "impact": "On by default (1) for faster descriptor/root binding on RDNA 4; set 0 to restore the previous layout.",
+      "default": "1",
+      "allowed": [
+        "1",
+        "0"
+      ]
+    },
+    {
+      "key": "REDHEX_WAVE_RANGE",
+      "label": "SM 6.8 Wave Size Range",
+      "category": "Shaders",
+      "summary": "Lets compute shaders without a fixed WaveSize declare WaveSize(32, 64, 32) on Shader Model 6.8 hosts; 0 keeps SM 6.6.",
+      "impact": "On by default (1). Changing this alters the shader cache key — warm shaders for each state before A/B benchmarking.",
+      "default": "1",
+      "allowed": [
+        "1",
+        "0"
+      ]
+    },
+    {
+      "key": "REDHEX_HELPER_WAVES",
+      "label": "SM 6.7 Pixel Helper Lanes",
+      "category": "Shaders",
+      "summary": "Enables WaveOpsIncludeHelperLanes on pixel shaders with wave operations on Shader Model 6.7+ hosts.",
+      "impact": "Off by default (0). Changing this alters the shader cache key — warm shaders for each state before A/B benchmarking.",
+      "default": "0",
+      "allowed": [
+        "0",
+        "1"
+      ]
+    },
+    {
+      "key": "REDHEX_TEST_VRAM_BUDGET_MB",
+      "label": "QA Simulated VRAM Budget (MiB)",
+      "category": "QA",
+      "summary": "Clamps the DXGI local VRAM budget and tier detection reported to the runtime (e.g. 7600 for 8 GB, 11264 for 12 GB). Leave blank for real hardware.",
+      "impact": "For QA testing only! Artificially caps VRAM budget on high-VRAM GPUs; leave blank during normal play.",
+      "default": "",
+      "allowed": [
+        "",
+        "7600",
+        "11264",
+        "15360"
       ]
     }
   ]

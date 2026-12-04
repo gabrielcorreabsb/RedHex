@@ -201,15 +201,18 @@ pub(super) fn record(
             .filter(|(s, _)| seen.insert(std::sync::Arc::as_ptr(s) as usize))
             .map(|(s, _)| s)
             .collect();
-        // Legacy transitions, also under `REDHEX_ENHANCED_BARRIERS=1`: the
-        // submission's legacy `COPY_DEST -> NON_PIXEL_SHADER_RESOURCE` on the
-        // same buffers follows in this list, and the spec forbids mixing
-        // enhanced and legacy barriers on one resource there.
-        let done: Vec<D3D12_RESOURCE_BARRIER> = shadows
-            .iter()
-            .map(|s| transition(&s.buffer, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST))
-            .collect();
-        list.ResourceBarrier(&done);
+        // Legacy or enhanced as the whole list is (`REDHEX_ENHANCED_BARRIERS=1`):
+        // the sends' barriers on the same buffers follow in this list
+        // (`send::Own::record`, `card_record`) and ask the list the same, so
+        // one resource never sees both kinds in it.
+        let mut done = crate::enhanced::Group::for_list(list);
+        for s in &shadows {
+            done.push(
+                || transition(&s.buffer, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST),
+                || crate::enhanced::compute_read_to_copy_dst(&s.buffer),
+            );
+        }
+        done.emit(list);
     }
     Some(Looks {
         found: (found, answers as usize),

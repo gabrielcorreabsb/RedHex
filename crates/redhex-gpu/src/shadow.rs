@@ -3742,12 +3742,13 @@ pub(crate) fn ram_tight() -> bool {
 
 /// The line (percent of the card's budget) under which a window may go into
 /// the card's memory: `base`, or while [`ram_tight`] on a PC with 20 GiB of
-/// RAM or less one point under the textures' line. On bigger PCs the working
+/// RAM or less one point under the windows' room line
+/// (`VramPolicy::windows_room_percent`). On bigger PCs the working
 /// set alone counts as "tight" for the whole run (issue #15), and the raised
 /// line let windows crowd new textures off the card.
 fn window_card_line(base: u64) -> u64 {
     if ram_tight() {
-        base.max(crate::residency::vram_policy().texture_room_percent.saturating_sub(1).min(96))
+        base.max(crate::residency::vram_policy().windows_room_percent.saturating_sub(1).min(96))
     } else {
         base
     }
@@ -3847,12 +3848,12 @@ pub(crate) fn let_go_idle() {
     // crosses (keep_pct + 5)% and are then evicted incrementally (max 8 per
     // 1-second sweep) so there are zero burst-eviction frame spikes.
     let vram_critical = vmem.is_some_and(|[v_budget, v_used, ..]| {
-        let line = crate::residency::vram_policy().texture_room_percent.min(96);
+        let line = crate::residency::vram_policy().windows_room_percent.min(96);
         v_budget > 0 && u128::from(v_used) * 100 >= u128::from(v_budget) * u128::from(line)
     });
     let vram_emergency = vram_critical
         || vmem.is_some_and(|[v_budget, v_used, ..]| {
-            let line = (crate::residency::vram_policy().texture_keep_percent + 4).min(96);
+            let line = crate::residency::windows_emergency_percent();
             v_budget > 0 && u128::from(v_used) * 100 >= u128::from(v_budget) * u128::from(line)
         });
     let vram_idle_ms = if vram_critical {

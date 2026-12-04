@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -120,7 +120,12 @@ public sealed record PreflightFacts(
     bool? HagsEnabled,
     RuntimeFilesState RuntimeFiles,
     string RuntimeFilesDetail,
-    string RootDir
+    string RootDir,
+    string? ActiveProfile = null,
+    bool Customized = false,
+    double DedicatedVramGb = 0,
+    double? DxgiBudgetGb = null,
+    double? DxgiCurrentUsageGb = null
 )
 {
     /// <summary>Commit the machine still has to hand out, in bytes.</summary>
@@ -148,6 +153,8 @@ public static class Preflight
     public const string RowProcesses = "processes";
     public const string RowGameMode = "game-mode";
     public const string RowRuntimeFiles = "runtime-files";
+    public const string RowProfile = "profile";
+    public const string RowVramBudget = "vram-budget";
 
     /// <summary>Processes that take the GPU or the build lock; Launch must wait for all of them.</summary>
     public static readonly string[] HeavyProcessNames = { "redhex", "cargo", "rustc" };
@@ -165,6 +172,10 @@ public static class Preflight
             GameModeRow(facts),
             RuntimeFilesRow(facts)
         };
+        if (facts.DedicatedVramGb > 0 && facts.DxgiBudgetGb is double budget && budget > 0)
+            rows.Add(VramBudgetRow(facts, budget));
+        if (!string.IsNullOrWhiteSpace(facts.ActiveProfile))
+            rows.Add(ProfileRow(facts));
         return new PreflightReport(rows);
     }
 
@@ -286,13 +297,55 @@ public static class Preflight
         return new(RowRuntimeFiles, severity, Strings.Get("Preflight_Label_RuntimeFiles"), f.RuntimeFilesDetail, Strings.Get(hintKey));
     }
 
+    private static PreflightRow VramBudgetRow(PreflightFacts f, double budgetGb)
+    {
+        double deficitGb = Math.Max(0.0, f.DedicatedVramGb - budgetGb);
+        double otherUsageGb = Math.Max(deficitGb, f.DxgiCurrentUsageGb ?? 0.0);
+        bool tight = otherUsageGb > 1.5;
+        var detail = Strings.Get("Preflight_Detail_VramBudget", budgetGb, f.DedicatedVramGb, deficitGb);
+        return new(
+            RowVramBudget,
+            tight ? PreflightSeverity.Amber : PreflightSeverity.Green,
+            Strings.Get("Preflight_Label_VramBudget"),
+            detail,
+            Strings.Get(tight ? "Preflight_Hint_VramBudgetTight" : "Preflight_Hint_VramBudgetOk"));
+    }
+
+    private static PreflightRow ProfileRow(PreflightFacts f)
+    {
+        var profile = f.ActiveProfile!;
+        if (f.Customized)
+        {
+            return new(
+                RowProfile,
+                PreflightSeverity.Amber,
+                Strings.Get("Preflight_Label_Profile"),
+                Strings.Get("Preflight_Detail_ProfileCustom", profile),
+                Strings.Get("Preflight_Hint_ProfileCustom"),
+                Informational: true);
+        }
+        return new(
+            RowProfile,
+            PreflightSeverity.Green,
+            Strings.Get("Preflight_Label_Profile"),
+            profile,
+            Strings.Get("Preflight_Hint_ProfileDefault"),
+            Informational: true);
+    }
+
     // ---- detection -------------------------------------------------------
 
     /// <summary>
     /// Reads the machine. Anything that cannot be read becomes a fact that
     /// reads as unknown rather than a crash, so the checklist always renders.
     /// </summary>
-    public static PreflightFacts Detect(string rootDir, HardwareReport hw, ShaderCache cache, string runtimeSha256)
+    public static PreflightFacts Detect(
+        string rootDir,
+        HardwareReport hw,
+        ShaderCache cache,
+        string runtimeSha256,
+        string? activeProfile = null,
+        bool customized = false)
     {
         var (driverVersion, driverDate, amdName) = ReadDriverFromDisplayClass();
         var (commitLimit, commitAvailable) = ReadCommit();
@@ -316,7 +369,12 @@ public static class Preflight
             HagsEnabled: ReadHags(),
             RuntimeFiles: files.State,
             RuntimeFilesDetail: files.Detail,
-            RootDir: rootDir);
+            RootDir: rootDir,
+            ActiveProfile: activeProfile,
+            Customized: customized,
+            DedicatedVramGb: hw.VramGb,
+            DxgiBudgetGb: hw.DxgiBudgetGb,
+            DxgiCurrentUsageGb: hw.DxgiCurrentUsageGb);
     }
 
     /// <summary>Names of the heavy processes that are running right now.</summary>

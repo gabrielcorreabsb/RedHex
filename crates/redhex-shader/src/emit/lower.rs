@@ -5643,7 +5643,7 @@ impl<'a> Lower<'a> {
     /// along every triangle's edges (upstream #908, the fix of #1733 for this tree's form).
     fn first_lane(&mut self, x: V, guard: Option<V>) -> (V, V) {
         let (first, any) = self.first_live_lane(x, guard);
-        if !self.s.pixel || !super::helper_own() {
+        if !self.s.pixel || !super::helper_own() || super::shader::helper_waves() {
             return (first, any);
         }
         let helper = self.helper_lane();

@@ -32,7 +32,24 @@ public sealed class CustomOverrides
     public bool HeapRecheck { get; set; } = true;
     public int? PipelineWaitMs { get; set; }
     public bool LaneCore { get; set; }
+    public string? LodScale { get; set; }
+    public bool AntiLag2 { get; set; }
+    public int? WaitableSwapchain { get; set; }
+    public int? TextureKeepFreeMb { get; set; }
+    public bool TightAlignment { get; set; }
+    public bool EnhancedBarriers { get; set; }
+    public bool ConstRingUpload { get; set; }
+    public bool RootConstantsFirst { get; set; } = true;
+    public bool WaveRange { get; set; } = true;
+    public bool HelperWaves { get; set; }
+    public int? TestVramBudgetMb { get; set; }
     public bool Customized { get; set; }
+    /// <summary>
+    /// Optional explicit field names edited by the user. When non-null,
+    /// <see cref="EnvCatalog.ApplyCustom"/> only overrides switches for fields
+    /// in this set so untouched profile and hardware-tier values stay intact.
+    /// </summary>
+    public HashSet<string>? SetFields { get; set; }
 }
 
 public sealed record LaunchPlan(
@@ -52,7 +69,7 @@ public static class EnvCatalog
         ("low_commit", "Low-Commit NVMe (16 GB RAM / Small Pagefile)", "Forces REDHEX_FILE_PHYSICAL=1 to keep commit low. Recommended on NVMe SSDs only."),
         ("cbv_exp", "Max FPS Experimental (PORT_CBV)", "Enables experimental constant-buffer port (PORT_CBV=1, PLACE=1, SHADOW=2). Revert if graphical glitches occur."),
         ("safe", "Safe Mode (8-12 GB VRAM / Live-Budget Fit)", "Verified 8 GB VRAM budgets (65% texture room, 2048 MB targets, 768 MB buffers). Pair with FG OFF when troubleshooting."),
-        ("wave13_fps", "Wave 13 FPS Experimental (Opt-In)", "Balanced plus HEAP_RECHECK=0, PIPELINE_WAIT_MS=16, LANE_CORE=1. Run Warm Shaders first so pipelines are ready.")
+        ("wave13_fps", "Wave 13 FPS Experimental (Opt-In)", "Balanced plus PIPELINE_WAIT_MS=16, LANE_CORE=1. Run Warm Shaders first so pipelines are ready.")
     };
 
     public static readonly SettingMeta[] BuiltinMetadata =
@@ -114,8 +131,8 @@ public static class EnvCatalog
             "Major CPU win in dense city scenes. Disabled only in Safe Mode troubleshooting.",
             "1", new[] { "0", "1" }),
         new("REDHEX_HEAP_RECHECK", "Heap Recheck", "Experimental",
-            "Re-checks descriptor heap entries for changes. Turning OFF (0) saves CPU in Wave 13 FPS profile.",
-            "Part of Wave 13 FPS experimental profile.",
+            "Looks again at the memory of textures picked by index after their upload, and uploads them again when the game changed them without notice. OFF (0) saves a little CPU but leaves such textures stale (stains, pop-in) for the rest of the session.",
+            "Keep ON. Turn OFF only to test whether rechecks cost CPU.",
             "1", new[] { "1", "0" }),
         new("REDHEX_PIPELINE_WAIT_MS", "Per-Frame Pipeline Wait Budget (ms)", "Experimental",
             "How long a frame waits for an uncompiled pipeline before skipping the draw. Leave blank for default (500 ms), or 16 in Wave 13 FPS after warming shaders.",
@@ -128,7 +145,51 @@ public static class EnvCatalog
         new("REDHEX_PORT_CBV", "Experimental CBV Port", "Experimental",
             "Enables REDHEX_PORT_CBV=1, REDHEX_PORT_CBV_PLACE=1, REDHEX_PORT_CBV_SHADOW=2.",
             "Can increase FPS on some scenes; disable if you see missing geometry or crashes.",
-            "0", new[] { "0", "1" })
+            "0", new[] { "0", "1" }),
+        new("REDHEX_LOD_SCALE", "Base LOD Scale", "Experimental",
+            "Overrides the title's base world LOD scale (valid range: >0 to 2.0; 1.0 = stock, empty = off). Lower values draw less distant detail.",
+            "Applied only on the verified retail build after validating the initial float. Leave blank for stock LOD.",
+            "", new[] { "", "0.5", "0.75", "1.0" }),
+        new("REDHEX_ANTILAG2", "AMD Radeon Anti-Lag 2", "Display",
+            "Integrates AMD Radeon Anti-Lag 2 frame-pacing markers to minimize input-to-display latency on RDNA GPUs.",
+            "Automatically ignored by the runtime while FidelityFX Frame Generation is enabled. Best tested with Frame Generation OFF.",
+            "0", new[] { "0", "1" }),
+        new("REDHEX_WAITABLE_SWAPCHAIN", "Waitable Swapchain Latency", "Display",
+            "Creates a DXGI frame-latency waitable object on the runtime's swap chain and limits queued frames (1, 2, or 3).",
+            "Lower values tighten pacing; waits appear on the F3 debug page's RHI row. Does not apply to the Frame Generation swap chain.",
+            "", new[] { "", "1", "2", "3" }),
+        new("REDHEX_TEXTURE_KEEP_FREE_MB", "VRAM Headroom Margin (MiB)", "Memory",
+            "Reserves an absolute VRAM safety margin (budget minus max(margin, 2%)) before evicting textures. 0 disables the absolute margin; blank uses the built-in 512 MiB floor.",
+            "Higher margins help avoid DXGI budget overcommit on 8-12 GB cards at the cost of earlier mip eviction.",
+            "", new[] { "", "0", "256", "512", "1024", "2048" }),
+        new("REDHEX_TIGHT_ALIGNMENT", "D3D12 Tight Alignment", "RDNA4",
+            "Uses D3D12 tight alignment (4 KiB instead of 64 KiB) for pooled textures and committed buffers when the GPU/driver reports Tier 1 support.",
+            "Reduces VRAM fragmentation and padding waste on RDNA 4 / Agility SDK 1.615+.",
+            "0", new[] { "0", "1" }),
+        new("REDHEX_ENHANCED_BARRIERS", "D3D12 Enhanced Barriers", "RDNA4",
+            "Switches buffer and copy-list synchronization to ID3D12GraphicsCommandList7::Barrier where supported by the GPU and list.",
+            "Modernizes GPU barrier batching on RDNA 4; falls back cleanly to legacy barriers if unsupported.",
+            "0", new[] { "0", "1" }),
+        new("REDHEX_CONST_RING_UPLOAD", "VRAM Constant Ring Upload", "RDNA4",
+            "Allocates per-draw constants from an 8 MiB GPU_UPLOAD ring in VRAM (ReBAR) instead of system-RAM command-list scratch.",
+            "Reduces PCIe constant-upload overhead on ReBAR-enabled RDNA GPUs.",
+            "0", new[] { "0", "1" }),
+        new("REDHEX_ROOT_CONSTANTS_FIRST", "Root Constants First", "RDNA4",
+            "Places each shader stage's root constants first in host root signatures and denies unused shader stages.",
+            "On by default (1) for faster descriptor/root binding on RDNA 4; set 0 to restore the previous layout.",
+            "1", new[] { "1", "0" }),
+        new("REDHEX_WAVE_RANGE", "SM 6.8 Wave Size Range", "Shaders",
+            "Lets compute shaders without a fixed WaveSize declare WaveSize(32, 64, 32) on Shader Model 6.8 hosts; 0 keeps SM 6.6.",
+            "On by default (1). Changing this alters the shader cache key — warm shaders for each state before A/B benchmarking.",
+            "1", new[] { "1", "0" }),
+        new("REDHEX_HELPER_WAVES", "SM 6.7 Pixel Helper Lanes", "Shaders",
+            "Enables WaveOpsIncludeHelperLanes on pixel shaders with wave operations on Shader Model 6.7+ hosts.",
+            "Off by default (0). Changing this alters the shader cache key — warm shaders for each state before A/B benchmarking.",
+            "0", new[] { "0", "1" }),
+        new("REDHEX_TEST_VRAM_BUDGET_MB", "QA Simulated VRAM Budget (MiB)", "QA",
+            "Clamps the DXGI local VRAM budget and tier detection reported to the runtime (e.g. 7600 for 8 GB, 11264 for 12 GB). Leave blank for real hardware.",
+            "For QA testing only! Artificially caps VRAM budget on high-VRAM GPUs; leave blank during normal play.",
+            "", new[] { "", "7600", "11264", "15360" })
     };
 
     public static Dictionary<string, string> BuildLaunchEnv(
@@ -192,9 +253,17 @@ public static class EnvCatalog
             env["REDHEX_FSR_4K"] = "0";
             resSummary = $"{modSize} {cp}";
         }
+        else if (pick == "1440p_native")
+        {
+            env.Remove("REDHEX_ULTRAWIDE_DLL");
+            env["REDHEX_NATIVE_1440P"] = "1";
+            env["REDHEX_DISPLAY_MODE"] = "3840x2160";
+            resSummary = $"1440p Native {cp}";
+        }
         else
         {
             env.Remove("REDHEX_ULTRAWIDE_DLL");
+            env.Remove("REDHEX_NATIVE_1440P");
             string dm = pick == "auto"
                 ? ((hw?.VramGb ?? 0) >= 15.5 ? "1440p" : "1080p")
                 : pick;
@@ -424,7 +493,6 @@ public static class EnvCatalog
             env["REDHEX_FILE_PHYSICAL"] = "1";
         else if (profileKey == "wave13_fps")
         {
-            env["REDHEX_HEAP_RECHECK"] = "0";
             env["REDHEX_PIPELINE_WAIT_MS"] = "16";
             env["REDHEX_LANE_CORE"] = "1";
             env["REDHEX_THIN_THREADS"] = "6";
@@ -502,7 +570,7 @@ public static class EnvCatalog
     }
 
     /// <summary>Display choices offered on Home (same keys as RedHex.ps1's pickers).</summary>
-    public static readonly string[] Resolutions = { "auto", "1080p", "1440p", "4k" };
+    public static readonly string[] Resolutions = { "auto", "1080p", "1440p", "1440p_native", "4k" };
     public static readonly string[] Upscalers = { "auto", "fsr4", "fsr3", "off" };
     public static readonly string[] FrameGenModes = { "auto", "fsr3", "fsr4" };
     public static readonly string[] Qualities = { "auto", "high", "medium", "low" };
@@ -525,6 +593,10 @@ public static class EnvCatalog
         {
             case "1080p": env["REDHEX_DISPLAY_MODE"] = "1920x1080"; break;
             case "1440p": env["REDHEX_DISPLAY_MODE"] = "2560x1440"; break;
+            case "1440p_native":
+                env["REDHEX_NATIVE_1440P"] = "1";
+                env["REDHEX_DISPLAY_MODE"] = "3840x2160";
+                break;
             case "4k": env["REDHEX_DISPLAY_MODE"] = "3840x2160"; break;
         }
         if (prefs.Upscaler == "off")
@@ -739,7 +811,6 @@ public static class EnvCatalog
                 env["REDHEX_FILE_PHYSICAL"] = "1";
                 break;
             case "wave13_fps":
-                env["REDHEX_HEAP_RECHECK"] = "0";
                 env["REDHEX_PIPELINE_WAIT_MS"] = "16";
                 env["REDHEX_LANE_CORE"] = "1";
                 env["REDHEX_THIN_THREADS"] = "6";
@@ -751,27 +822,48 @@ public static class EnvCatalog
     /// <summary>Applies the customizer's overrides, if it is switched on.</summary>
     public static void ApplyCustom(Dictionary<string, string> env, CustomOverrides? custom)
     {
-        if (custom != null && custom.Customized)
-        {
+        if (custom == null || !custom.Customized) return;
+        bool Has(string field) => custom.SetFields == null || custom.SetFields.Contains(field);
+
+        if (Has(nameof(CustomOverrides.VSync)))
             env["REDHEX_VSYNC"] = custom.VSync ? "1" : "0";
+        if (Has(nameof(CustomOverrides.AllowTearing)))
             env["REDHEX_ALLOW_TEARING"] = custom.AllowTearing ? "1" : "0";
+        if (Has(nameof(CustomOverrides.HudlessFg)))
             env["REDHEX_FRAMEGEN_HUDLESS"] = custom.HudlessFg ? "1" : "0";
+        if (Has(nameof(CustomOverrides.OverlayEnabled)))
             env["REDHEX_PANEL"] = custom.OverlayEnabled ? "1" : "0";
+        if (Has(nameof(CustomOverrides.OverlayCorner)))
             env["REDHEX_PANEL_POS"] = custom.OverlayCorner;
+        if (Has(nameof(CustomOverrides.FilePhysical)) &&
+            !(custom.SetFields != null && string.Equals(custom.FilePhysical, "auto", StringComparison.OrdinalIgnoreCase)))
             env["REDHEX_FILE_PHYSICAL"] = custom.FilePhysical;
+        if (Has(nameof(CustomOverrides.PipelineWorkers)))
             env["REDHEX_PIPELINE_WORKERS"] = custom.PipelineWorkers.ToString();
+        if (Has(nameof(CustomOverrides.SubmitFrames)))
             env["REDHEX_SUBMIT_FRAMES"] = custom.SubmitFrames.ToString();
+        if (Has(nameof(CustomOverrides.JoinParts)))
             env["REDHEX_JOIN_PARTS"] = custom.JoinParts.ToString();
+        if (Has(nameof(CustomOverrides.HelperPriority)))
             env["REDHEX_HELPER_PRIORITY"] = custom.HelperPriority ? "1" : "0";
+        if (Has(nameof(CustomOverrides.PortDescriptors)))
             env["REDHEX_PORT_DESCRIPTORS"] = custom.PortDescriptors ? "1" : "0";
+        if (Has(nameof(CustomOverrides.ThinThreads)))
             env["REDHEX_THIN_THREADS"] = custom.ThinThreads.ToString();
+        if (Has(nameof(CustomOverrides.HeapRecheck)))
             env["REDHEX_HEAP_RECHECK"] = custom.HeapRecheck ? "1" : "0";
+        if (Has(nameof(CustomOverrides.PipelineWaitMs)))
+        {
             if (custom.PipelineWaitMs.HasValue)
                 env["REDHEX_PIPELINE_WAIT_MS"] = custom.PipelineWaitMs.Value.ToString();
             else
                 env.Remove("REDHEX_PIPELINE_WAIT_MS");
+        }
+        if (Has(nameof(CustomOverrides.LaneCore)))
             env["REDHEX_LANE_CORE"] = custom.LaneCore ? "1" : "0";
 
+        if (Has(nameof(CustomOverrides.ExperimentalCbv)))
+        {
             if (custom.ExperimentalCbv)
             {
                 env["REDHEX_PORT_CBV"] = "1";
@@ -780,12 +872,84 @@ public static class EnvCatalog
             }
             else
             {
-                env.Remove("REDHEX_PORT_CBV");
                 env.Remove("REDHEX_PORT_CBV_PLACE");
                 env.Remove("REDHEX_PORT_CBV_SHADOW");
             }
         }
+
+        if (Has(nameof(CustomOverrides.LodScale)))
+        {
+            if (!string.IsNullOrWhiteSpace(custom.LodScale))
+                env["REDHEX_LOD_SCALE"] = custom.LodScale.Trim();
+            else
+                env.Remove("REDHEX_LOD_SCALE");
+        }
+
+        if (Has(nameof(CustomOverrides.AntiLag2)))
+            env["REDHEX_ANTILAG2"] = custom.AntiLag2 ? "1" : "0";
+
+        if (Has(nameof(CustomOverrides.WaitableSwapchain)))
+        {
+            if (custom.WaitableSwapchain is >= 1 and <= 3)
+                env["REDHEX_WAITABLE_SWAPCHAIN"] = custom.WaitableSwapchain.Value.ToString();
+            else
+                env.Remove("REDHEX_WAITABLE_SWAPCHAIN");
+        }
+
+        if (Has(nameof(CustomOverrides.TextureKeepFreeMb)))
+        {
+            if (custom.TextureKeepFreeMb is >= 0)
+                env["REDHEX_TEXTURE_KEEP_FREE_MB"] = custom.TextureKeepFreeMb.Value.ToString();
+            else
+                env.Remove("REDHEX_TEXTURE_KEEP_FREE_MB");
+        }
+
+        if (Has(nameof(CustomOverrides.TightAlignment)))
+            env["REDHEX_TIGHT_ALIGNMENT"] = custom.TightAlignment ? "1" : "0";
+        if (Has(nameof(CustomOverrides.EnhancedBarriers)))
+            env["REDHEX_ENHANCED_BARRIERS"] = custom.EnhancedBarriers ? "1" : "0";
+        if (Has(nameof(CustomOverrides.ConstRingUpload)))
+            env["REDHEX_CONST_RING_UPLOAD"] = custom.ConstRingUpload ? "1" : "0";
+        if (Has(nameof(CustomOverrides.RootConstantsFirst)))
+            env["REDHEX_ROOT_CONSTANTS_FIRST"] = custom.RootConstantsFirst ? "1" : "0";
+        if (Has(nameof(CustomOverrides.WaveRange)))
+            env["REDHEX_WAVE_RANGE"] = custom.WaveRange ? "1" : "0";
+        if (Has(nameof(CustomOverrides.HelperWaves)))
+            env["REDHEX_HELPER_WAVES"] = custom.HelperWaves ? "1" : "0";
+
+        if (Has(nameof(CustomOverrides.TestVramBudgetMb)))
+        {
+            if (custom.TestVramBudgetMb is > 0)
+                env["REDHEX_TEST_VRAM_BUDGET_MB"] = custom.TestVramBudgetMb.Value.ToString();
+            else
+                env.Remove("REDHEX_TEST_VRAM_BUDGET_MB");
+        }
     }
+
+    /// <summary>
+    /// Resolves the clean profile + hardware-tier environment without ExtraSwitches,
+    /// TestVariables, or CustomOverrides, so Settings diff indicators stay accurate.
+    /// </summary>
+    public static Dictionary<string, string> ResolveProfileBaseline(
+        string rootDir,
+        string gameDir,
+        LauncherPrefs prefs,
+        HardwareReport? hw,
+        bool allowResolutionMod = true)
+    {
+        return ResolveLaunchPlan(
+            rootDir,
+            gameDir,
+            prefs with { ExtraSwitches = "" },
+            custom: null,
+            hw,
+            allowResolutionMod: allowResolutionMod,
+            testVariables: null).Env;
+    }
+
+    public static bool IsShaderCacheSwitch(string? key) =>
+        string.Equals(key, "REDHEX_WAVE_RANGE", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, "REDHEX_HELPER_WAVES", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Puts the solved invariants back after any profile or customizer pass, so

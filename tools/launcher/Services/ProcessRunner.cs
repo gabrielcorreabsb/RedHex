@@ -35,10 +35,10 @@ public static class ProcessRunner
 
     private static IEnumerable<string> TargetDirs(string rootDir)
     {
+        yield return Path.Combine(rootDir, "target");
         var cargoTarget = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
         if (!string.IsNullOrWhiteSpace(cargoTarget))
             yield return cargoTarget.Trim();
-        yield return Path.Combine(rootDir, "target");
     }
 
     /// <summary>
@@ -116,8 +116,18 @@ public static class ProcessRunner
         return direct;
     }
 
-    public static bool IsRuntimeRunning() =>
-        Process.GetProcessesByName("redhex").Length > 0;
+    public static bool IsRuntimeRunning()
+    {
+        var procs = Process.GetProcessesByName("redhex");
+        try
+        {
+            return procs.Length > 0;
+        }
+        finally
+        {
+            foreach (var p in procs) p.Dispose();
+        }
+    }
 
     public static bool TryKillRunningRuntime(TimeSpan timeout)
     {

@@ -168,9 +168,8 @@
     {
       "key": "wave13_fps",
       "title": "Wave 13 FPS Experimental (Opt-In)",
-      "blurb": "Balanced plus HEAP_RECHECK=0, PIPELINE_WAIT_MS=16, LANE_CORE=1. Run Warm Shaders first so pipelines are ready.",
+      "blurb": "Balanced plus PIPELINE_WAIT_MS=16, LANE_CORE=1. Run Warm Shaders first so pipelines are ready.",
       "overrides": {
-        "REDHEX_HEAP_RECHECK": "0",
         "REDHEX_LANE_CORE": "1",
         "REDHEX_THIN_THREADS": "6"
       }

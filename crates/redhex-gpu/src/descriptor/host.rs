@@ -446,6 +446,18 @@ pub(crate) fn levels_changed_after(start: u64) {
 
 static RESHOWN_AFTER: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
 
+/// Placed textures whose reduced copy was promoted back to full resolution
+/// after reclaiming idle VRAM, so their slots are queued for upload.
+static PROMOTED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// Queues placed texture `start` so its view-heap slots are marked due for
+/// full-resolution upload (`HostHeap::texture_slots_promoted`).
+pub(crate) fn levels_promoted(start: u64) {
+    if start != 0 {
+        PROMOTED.lock().unwrap_or_else(|e| e.into_inner()).push(start);
+    }
+}
+
 /// Slots that show a placed texture from another level than the title's view
 /// in them says now, and are made from that view when the upload it needs
 /// has run ([`HostHeap::texture_slot_flip`]).
@@ -1188,6 +1200,10 @@ pub(crate) struct TextureRecheck {
     pub(crate) uploaded: u64,
     /// This descriptor has already had an in-place change without a notice.
     pub(crate) changed_in_place: bool,
+    /// This upload itself came from a look that found the memory changed
+    /// without a notice (not only pages shown at another address): the
+    /// texture is looked at again at short intervals for good (QA F1).
+    pub(crate) seen_changed: bool,
 }
 
 /// The queue of title slots whose texture view waits to be brought up to
@@ -1866,6 +1882,7 @@ pub(crate) fn probe_view_limit() {
             "host view heaps hold {views} views; view indices are clamped to the null slot at the end from the first shader on"
         );
         redhex_shader::emit::set_view_heap_limit(views - 1);
+        redhex_shader::emit::set_texture_feedback(crate::feedback::on());
     });
 }
 
@@ -1900,7 +1917,7 @@ const CHUNKS: usize = 16;
 /// frame became 0.6-0.7 ms with runs of 256, and no table was refused
 /// (SandBar-developer/VIctory-SandBar `d0132b24`, whose `VICTORY_DYNAMIC_CHUNK`).
 /// With up to [`CHUNKS`] threads holding runs, at most `CHUNKS * chunk` slots
-/// may sit idle in them (4,096 at the default off; the run is given back
+/// may sit idle in them (4,096 at 256; the run is given back
 /// when its thread next asks, and its tables keep releasing into the heap as
 /// they always did).
 fn dynamic_chunk() -> u32 {
@@ -2000,7 +2017,9 @@ fn dynamic_slots(count: u32, null: u32) -> u32 {
     if null < PORTABLE_VIEWS {
         return DYNAMIC;
     }
-    null.saturating_sub(count).min(most).max(DYNAMIC)
+    // (The slot below the null one is the texture read feedback's.)
+    let top = if redhex_shader::emit::feedback_slot().is_some() { null - 1 } else { null };
+    top.saturating_sub(count).min(most).max(DYNAMIC)
 }
 
 impl HostHeap {
@@ -2165,6 +2184,9 @@ impl HostHeap {
         let started = std::time::Instant::now();
         if let Err(e) = h.fill_null(kind, size) {
             tracing::warn!(error = %e, "host descriptor heap not made null");
+        }
+        if !sampler && let Some(slot) = redhex_shader::emit::feedback_slot() {
+            crate::feedback::put_view(&host.device, h.cpu(slot), slot + 2);
         }
         tracing::debug!(ms = started.elapsed().as_millis(), "host descriptor heap made null");
         Some(h)
@@ -2682,6 +2704,30 @@ impl HostHeap {
         remade
     }
 
+    /// Queues slots of placed textures promoted from a reduced copy back to
+    /// full resolution (`levels_promoted`).
+    pub(crate) fn texture_slots_promoted(&self, frame: u64) -> usize {
+        if self.sampler {
+            return 0;
+        }
+        let starts = std::mem::take(&mut *PROMOTED.lock().unwrap_or_else(|e| e.into_inner()));
+        if starts.is_empty() {
+            return 0;
+        }
+        let mut slots: Vec<u32> = {
+            let placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
+            starts.iter().flat_map(|&start| placed.slots_at(start)).collect()
+        };
+        slots.sort_unstable();
+        slots.dedup();
+        slots.retain(|&slot| !self.tabled_lately(slot, frame));
+        let mut textures = self.textures.lock().unwrap_or_else(|e| e.into_inner());
+        for &slot in &slots {
+            textures.changed(slot, frame, frame + 1);
+        }
+        slots.len()
+    }
+
     /// The memory of the texture title slot `index` views is not mapped
     /// (any more): a host slot made from it becomes null again, so that
     /// the host copy can be let go (`crate::resource::let_go_idle`; a slot
@@ -2987,6 +3033,69 @@ impl HostHeap {
         self.put(index);
         self.clear_twin(index);
         self.keep(index, None);
+    }
+
+    /// Texture read feedback ([`crate::feedback`]): slot `index`, parked, was
+    /// read: due at `frame`, made again by the queue.
+    pub(crate) fn feedback_wake(&self, index: u32, frame: u64) {
+        if index >= self.count {
+            return;
+        }
+        let mut textures = self.textures.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(w) = textures.slots.get_mut(&index) {
+            w.due = w.due.min(frame);
+        }
+    }
+
+    /// Texture read feedback: up to `most` made slots of textures the title
+    /// fills that no shader read for `idle` seconds (by `read`, seconds since
+    /// the start; a slot never seen is given `now` and kept) are made null and
+    /// queued, not due until a read wakes them. Returns them, with the bytes of
+    /// the textures they showed.
+    pub(crate) fn feedback_park(
+        &self,
+        read: &mut [u32],
+        now: u32,
+        idle: u32,
+        frame: u64,
+        most: usize,
+    ) -> Vec<(u32, u64)> {
+        let mut out = Vec::new();
+        if self.sampler {
+            return out;
+        }
+        for index in 0..self.count {
+            if out.len() >= most {
+                break;
+            }
+            let Some(key) = self.made.get(index).filter(|&k| k != 0) else { continue };
+            let Some(seen) = read.get_mut(index as usize) else { break };
+            if !crate::feedback::idle_for(seen, now, idle) {
+                continue;
+            }
+            let bytes = match view_at(key as u32, (key >> 32) as u32) {
+                Some(View::Placed(false, resource, _)) if resource[0] != 1 => {
+                    Some(crate::resource::placed_bytes(&resource).unwrap_or(0))
+                }
+                Some(View::Shader(object, _)) if crate::resource::title_fills(object as *const _) => {
+                    Some(crate::resource::title_texture_bytes(object as *const _).unwrap_or(0))
+                }
+                _ => None,
+            };
+            let Some(bytes) = bytes else { continue };
+            {
+                let _made = self.made.lock(index);
+                if self.made.get(index) != Some(key) {
+                    continue;
+                }
+                self.unmake(index);
+            }
+            let mut textures = self.textures.lock().unwrap_or_else(|e| e.into_inner());
+            textures.written(index, frame, u64::MAX, false);
+            *seen = now;
+            out.push((index, bytes));
+        }
+        out
     }
 
     /// The slots [`HostHeap::note_buffer`] found stale for slot `index`, with
@@ -5268,6 +5377,10 @@ fn make_twinned(
         }
         View::Shader(resource, desc) => {
             let resource = *resource as crate::object::This;
+            crate::resource::want_level(
+                resource,
+                desc.as_ref().map_or(0, |d| crate::resource::first_mip(d)),
+            );
             if let Some(copy) = crate::resource::host_copy(resource) {
                 let texture = &copy.texture;
                 // The title's views of textures with a stencil plane, as it
@@ -5506,6 +5619,16 @@ fn from_base(desc: &mut D3D12_SHADER_RESOURCE_VIEW_DESC, base: u32, own_mips: u3
         D3D12_SRV_DIMENSION_TEXTURE2DARRAY => {
             // SAFETY: the member its dimension says.
             let t = unsafe { &mut desc.Anonymous.Texture2DArray };
+            clamp_mips(&mut t.MostDetailedMip, &mut t.MipLevels, &mut t.ResourceMinLODClamp);
+        }
+        D3D12_SRV_DIMENSION_TEXTURECUBE => {
+            // SAFETY: the member its dimension says.
+            let t = unsafe { &mut desc.Anonymous.TextureCube };
+            clamp_mips(&mut t.MostDetailedMip, &mut t.MipLevels, &mut t.ResourceMinLODClamp);
+        }
+        D3D12_SRV_DIMENSION_TEXTURECUBEARRAY => {
+            // SAFETY: the member its dimension says.
+            let t = unsafe { &mut desc.Anonymous.TextureCubeArray };
             clamp_mips(&mut t.MostDetailedMip, &mut t.MipLevels, &mut t.ResourceMinLODClamp);
         }
         _ => {}
@@ -6887,6 +7010,7 @@ mod tests {
             unchanged_looks: 4,
             uploaded: 1,
             changed_in_place: true,
+            seen_changed: false,
         };
         queue.recheck(1, write, 401, checked);
         assert!(queue.due(400, 1).is_empty());

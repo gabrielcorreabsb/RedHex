@@ -953,6 +953,22 @@ pub(crate) fn lent_heap() -> Option<usize> {
         .map(|(h, _)| h)
 }
 
+/// `f` of every host view heap (texture read feedback, [`crate::feedback`]).
+#[cfg(windows)]
+pub(crate) fn each_host_view_heap(mut f: impl FnMut(&host::HostHeap)) {
+    let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
+    for &(_, _, at) in heaps.iter() {
+        // SAFETY: registered heaps are live (removed when dropped, under this lock).
+        let heap = unsafe { &*(at as *const Heap) };
+        if heap.samplers() {
+            continue;
+        }
+        if let Some(Some(h)) = heap.host.get() {
+            f(h);
+        }
+    }
+}
+
 /// `f` of the title heap at `heap`, if that heap still exists; it stays
 /// until `f` is done.
 #[cfg(windows)]

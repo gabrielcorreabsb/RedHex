@@ -5,15 +5,21 @@
 //! carries them. Made again twice a second from the counters of the frame-rate
 //! line, memory and textures; a frame itself only copies the box out of a
 //! buffer in the card's memory onto the swap chain's buffer.
+//!
+//! F3 steps through hidden, the HUD, and the HUD with a debug page beside it
+//! (the card's budget and the texture lines, black and blurry textures,
+//! pipelines, commit). F4 (without Alt), shown or not, writes a `MARK` line
+//! with those numbers to the log, so a moment seen on screen (a stain, a
+//! black wall) can be found in it again.
 
 use std::collections::VecDeque;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F3};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F3, VK_F4, VK_MENU};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use super::{Host, HostList, transition};
@@ -57,18 +63,33 @@ fn asked() -> bool {
     *ON.get_or_init(|| crate::switch::on("REDHEX_PANEL"))
 }
 
-/// Whether it is shown now.
-fn shown() -> &'static AtomicBool {
-    static SHOWN: OnceLock<AtomicBool> = OnceLock::new();
-    SHOWN.get_or_init(|| AtomicBool::new(asked()))
+/// What is shown now: 0 nothing, 1 the HUD, 2 the HUD and the debug page.
+fn mode() -> &'static AtomicU8 {
+    static MODE: OnceLock<AtomicU8> = OnceLock::new();
+    MODE.get_or_init(|| AtomicU8::new(u8::from(asked())))
 }
 
-/// F3 was pressed since the last call, with one of our windows in front.
-fn pressed() -> bool {
-    static DOWN: AtomicBool = AtomicBool::new(false);
+/// The mode after an F3: hidden -> HUD -> HUD and debug page -> hidden.
+const fn next_mode(mode: u8) -> u8 {
+    (mode + 1) % 3
+}
+
+/// Whether the HUD is shown now.
+fn shown() -> bool {
+    mode().load(Ordering::Relaxed) > 0
+}
+
+/// Whether the debug page is shown now.
+fn debug_shown() -> bool {
+    mode().load(Ordering::Relaxed) == 2
+}
+
+/// `key` went down since the last call with `down`, with one of our windows
+/// in front.
+fn key_pressed(key: u16, down: &AtomicBool) -> bool {
     // SAFETY: a plain query.
-    let down = unsafe { GetAsyncKeyState(i32::from(VK_F3)) } < 0;
-    if DOWN.swap(down, Ordering::Relaxed) || !down {
+    let now = unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+    if down.swap(now, Ordering::Relaxed) || !now {
         return false;
     }
     let mut process = 0;
@@ -76,6 +97,25 @@ fn pressed() -> bool {
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
     process == std::process::id()
 }
+
+/// F3 was pressed since the last call.
+fn pressed() -> bool {
+    static DOWN: AtomicBool = AtomicBool::new(false);
+    key_pressed(VK_F3, &DOWN)
+}
+
+/// F4 without Alt (Alt+F4 closes the window) was pressed since the last call.
+fn mark_pressed() -> bool {
+    static DOWN: AtomicBool = AtomicBool::new(false);
+    // SAFETY: a plain query.
+    key_pressed(VK_F4, &DOWN) && unsafe { GetAsyncKeyState(i32::from(VK_MENU)) } >= 0
+}
+
+/// Marks written since the start.
+static MARKS: AtomicU64 = AtomicU64::new(0);
+
+/// How long the overlay shows the number of a mark just written.
+const MARK_SHOWN: Duration = Duration::from_secs(3);
 
 /// Seven rows of five dots, the leftmost the highest bit.
 #[rustfmt::skip]
@@ -517,11 +557,11 @@ impl CpuMeter {
 #[derive(Clone, Copy, Default)]
 struct Counters([u64; COUNTERS]);
 
-const COUNTERS: usize = 11;
+const COUNTERS: usize = 14;
 
 impl Counters {
     fn now() -> Counters {
-        use super::{CARD_CLOCK_US, COPY_BACK, PREPARING};
+        use super::{CARD_CLOCK_US, COPY_BACK, PREPARING, SUBMISSION_US};
         let get = |a: &std::sync::atomic::AtomicU64| a.load(Ordering::Relaxed);
         #[cfg(feature = "diagnostics")]
         let record_ns = crate::copystat::peek(crate::copystat::C::RecordNs);
@@ -539,6 +579,11 @@ impl Counters {
             crate::draw::dropped_now(),
             record_ns,
             crate::draw::drawn(),
+            // 11-13: the waits for the card, for the swap chain's latency
+            // object, and DirectStorage's bytes (the debug page's last row).
+            get(&SUBMISSION_US[1]),
+            get(&crate::rhi_stats::LATENCY_WAIT_US),
+            crate::rhi_stats::dstorage_now().1,
         ])
     }
 
@@ -596,6 +641,165 @@ struct Snapshot {
     sys_ram_total_gb: f64,
     sys_commit_gb: f64,
     history_ms: Vec<f32>,
+    /// Per frame of `history_ms`, what happened in it ([`EVENT_BLACK`] ...).
+    events: Vec<u8>,
+    /// A mark just written (F4): its number, shown for [`MARK_SHOWN`].
+    mark: Option<u64>,
+}
+
+/// In a frame textures went black for want of room (`null_no_room` grew).
+const EVENT_BLACK: u8 = 1;
+/// In a frame textures were refused for want of room.
+const EVENT_REFUSED: u8 = 2;
+/// In a frame pipelines were being compiled.
+const EVENT_COMPILING: u8 = 4;
+
+/// The tick drawn over the frame-time line for a frame's events, the worst
+/// first: black textures, then refusals, then compiling; `None`: nothing.
+fn event_color(events: u8) -> Option<[u8; 3]> {
+    if events & EVENT_BLACK != 0 {
+        Some(PINK)
+    } else if events & EVENT_REFUSED != 0 {
+        Some(ORANGE_T)
+    } else if events & EVENT_COMPILING != 0 {
+        Some(CYAN)
+    } else {
+        None
+    }
+}
+
+/// Totals since the start that the debug page and the marks read.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+struct TexTotals {
+    /// Slots shown black for want of room (`TEX_HEALTH` `null_no_room`).
+    black: u64,
+    /// Tries refused for want of room (`refused_no_room`).
+    refused: u64,
+    /// First uploads made without their largest levels (blurry).
+    blurry: u64,
+    /// Blurry copies given their levels back.
+    back: u64,
+    /// Textures found changed after their upload with nothing to tell.
+    changed: u64,
+    /// Refusals not made blurry, by `crate::draw::NotReduced`.
+    not_blurry: [u64; 6],
+}
+
+impl TexTotals {
+    fn now() -> TexTotals {
+        let get = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        let health = &crate::descriptor::host::TEX_HEALTH;
+        let reduced = &crate::resource::REDUCED_COUNTS;
+        TexTotals {
+            black: get(&health[2]),
+            refused: get(&health[4]),
+            blurry: get(&reduced[0]),
+            back: get(&reduced[1]),
+            changed: get(&crate::draw::HEAP_TEXTURES_RECHECKED[1]),
+            not_blurry: crate::draw::NOT_REDUCED.each_ref().map(get),
+        }
+    }
+
+    /// Per second since `before`, `seconds` ago: black, blurry, back,
+    /// refused, changed.
+    fn rates(self, before: TexTotals, seconds: f64) -> [f64; 5] {
+        let per = |is: u64, was: u64| is.saturating_sub(was) as f64 / seconds.max(0.001);
+        [
+            per(self.black, before.black),
+            per(self.blurry, before.blurry),
+            per(self.back, before.back),
+            per(self.refused, before.refused),
+            per(self.changed, before.changed),
+        ]
+    }
+
+    /// The shares, in percent, of the reasons refusals were not made blurry.
+    fn not_blurry_shares(&self) -> [u32; 6] {
+        let all: u64 = self.not_blurry.iter().sum();
+        self.not_blurry.map(|n| (n * 100).checked_div(all).unwrap_or(0) as u32)
+    }
+}
+
+/// What the debug page shows, made with the HUD's snapshot.
+#[derive(Clone, Debug)]
+struct DebugPage {
+    /// `SERIES S 16GB KEEP 91 ROOM 97 TR 1A2B3C4D`.
+    stamp: String,
+    keep_pct: u64,
+    /// The textures' line now (three points lower while the PC's memory is short).
+    room_pct: u64,
+    used: Option<u64>,
+    budget: Option<u64>,
+    /// The budget DXGI gave at the start.
+    first_budget: u64,
+    /// The card's use as the textures' line counts it (with the room kept
+    /// for card copies of buffers and render targets).
+    counted: Option<u64>,
+    room: bool,
+    tex: u64,
+    buf: u64,
+    rt: u64,
+    other: Option<u64>,
+    shared: Option<u64>,
+    totals: TexTotals,
+    /// Per second: black, blurry, back, refused, changed unnoticed.
+    rates: [f64; 5],
+    making: u64,
+    dropped_per_frame: f64,
+    commit_free: u64,
+    pressure: u8,
+    marks: u64,
+    mark: Option<u64>,
+    /// Texture read feedback: slots parked, woken, MiB behind parked slots (`None`: off).
+    feedback: Option<[u64; 3]>,
+    /// Dominant dropped-draw reason and cumulative count (`None`: zero dropped).
+    dropped_top: Option<(&'static str, u64)>,
+    /// The RHI per frame: ms waited for the card (sync stalls), ms copying
+    /// back what shaders wrote, ms waited for the swap chain's latency object
+    /// (`REDHEX_WAITABLE_SWAPCHAIN`); DirectStorage's requests pending now
+    /// and its MB/s.
+    sync_ms: f64,
+    back_ms: f64,
+    latency_ms: f64,
+    ds_pending: u64,
+    ds_mb_s: f64,
+}
+
+/// The stamp a screenshot of the debug page carries: console, VRAM tier,
+/// the textures' lines and the shader translator.
+fn stamp(console: &str, tier: &str, keep: u64, room: u64, translator: &str) -> String {
+    let console = console.strip_prefix("Xbox ").unwrap_or(console);
+    // (No `+` among the overlay's characters: `24GB+` reads `24GB`.)
+    let tier = tier.trim_end_matches('+');
+    format!("{console} {tier} KEEP {keep} ROOM {room} TR {}", &translator[..translator.len().min(8)]).to_ascii_uppercase()
+}
+
+/// A count in at most five characters: `950`, `18K`, `1.9M`.
+fn compact(n: f64) -> String {
+    match n {
+        n if n >= 9_950_000.0 => format!("{:.0}M", n / 1e6),
+        n if n >= 999_500.0 => format!("{:.1}M", n / 1e6),
+        n if n >= 9_950.0 => format!("{:.0}K", n / 1e3),
+        n => format!("{:.0}", n.max(0.0)),
+    }
+}
+
+/// Where the debug page goes: right under the HUD at the top of the
+/// screen, right over it at the bottom.
+fn debug_origin(corner: Corner, hud: (u32, u32, u32, u32), page: (u32, u32), screen: (u32, u32)) -> (u32, u32) {
+    let (x, y, _, h) = hud;
+    let x = x.min(screen.0.saturating_sub(page.0));
+    match corner {
+        Corner::TopLeft | Corner::TopRight => (x, (y + h).min(screen.1.saturating_sub(page.1))),
+        Corner::BottomLeft | Corner::BottomRight => (x, y.saturating_sub(page.1)),
+    }
+}
+
+/// The smallest box holding both.
+fn union(a: (u32, u32, u32, u32), b: (u32, u32, u32, u32)) -> (u32, u32, u32, u32) {
+    let (x, y) = (a.0.min(b.0), a.1.min(b.1));
+    let (r, bottom) = ((a.0 + a.2).max(b.0 + b.2), (a.1 + a.3).max(b.1 + b.3));
+    (x, y, r - x, bottom - y)
 }
 
 fn gib(bytes: u64) -> f64 {
@@ -722,7 +926,10 @@ fn paint_hud(s: &Snapshot) -> Canvas {
     // Row 6: the frame-time label right against its line (newest on the
     // right, 33 ms at mid-height).
     let label_w = 9 * (GLYPH.0 + 1);
-    c.text(col1, 104, 1, PINK, "FRAMETIME");
+    match s.mark {
+        Some(n) => c.text(col1, 104, 1, WHITE, &trunc(&format!("MARK {n}"), 9)),
+        None => c.text(col1, 104, 1, PINK, "FRAMETIME"),
+    };
     let gx = col1 + label_w + 4;
     let (gy, gh) = (98u32, 18u32);
     let gw = BASE_W - 8 - gx;
@@ -731,7 +938,14 @@ fn paint_hud(s: &Snapshot) -> Canvas {
     let n = s.history_ms.len();
     let mut last: Option<u32> = None;
     for x in 0..gw {
-        let Some(&ms) = (n > 0).then(|| &s.history_ms[(x as usize * n / gw.max(1) as usize).min(n - 1)]) else { break };
+        let at = (x as usize * n / gw.max(1) as usize).min(n.saturating_sub(1));
+        let Some(&ms) = (n > 0).then(|| &s.history_ms[at]) else { break };
+        // Over the line, a tick for what happened in that frame (black
+        // textures, refusals, compiling): a spike under a pink tick waited
+        // on the card's memory.
+        if let Some(color) = s.events.get(at).copied().and_then(event_color) {
+            c.rect(gx + x, gy - 3, 1, 2, color);
+        }
         let frac = (ms / 66.7).clamp(0.0, 1.0);
         let y = gy + gh - 1 - (frac * (gh - 1) as f32) as u32;
         let (top, bottom) = last.map_or((y, y), |l| (l.min(y), l.max(y)));
@@ -744,6 +958,137 @@ fn paint_hud(s: &Snapshot) -> Canvas {
             let sfrac = (shown / 66.7).clamp(0.0, 1.0);
             let sy = gy + gh - 1 - (sfrac * (gh - 1) as f32) as u32;
             c.rect(gx + x, sy, 1, 1, CYAN);
+        }
+    }
+    c
+}
+
+/// Logical size of the debug page (as wide as the HUD).
+const DEBUG_W: u32 = BASE_W;
+const DEBUG_H: u32 = 136;
+
+/// The VRAM bar's span on the debug page.
+const BAR: (u32, u32) = (44, DEBUG_W - 8);
+
+/// Paints the debug page: what decides whether textures get the card's
+/// memory, and what came of it.
+fn paint_debug(d: &DebugPage) -> Canvas {
+    let mut c = Canvas::new(DEBUG_W, DEBUG_H, BG);
+    c.rect(0, 0, DEBUG_W, 1, BAR_BG);
+    // Label then value, small; returns the next x.
+    let pair = |c: &mut Canvas, x: u32, y: u32, label: &str, value: &str, color: [u8; 3]| -> u32 {
+        let x = c.text(x, y, 1, MUTED, label);
+        c.text(x + 4, y, 1, color, value) + 12
+    };
+    let alarm = |bad: bool| if bad { PINK } else { WHITE };
+
+    // Row 1: title, stamp, marks.
+    let x = c.text(8, 4, 1, PINK, "DEBUG");
+    c.text(x + 10, 4, 1, MUTED, &d.stamp);
+    let marks = match d.mark {
+        Some(n) => (format!("MARK {n}"), WHITE),
+        None => (format!("F4 MARK  {}", d.marks), MUTED),
+    };
+    c.text(DEBUG_W - 8 - (marks.0.len() as u32) * (GLYPH.0 + 1), 4, 1, marks.1, &marks.0);
+
+    // Row 2: the card's use against its live budget, the keep and room
+    // lines marked on it; red past the textures' line.
+    c.text(8, 16, 1, CYAN, "VRAM");
+    let (bx, bw) = (BAR.0, BAR.1 - BAR.0);
+    c.rect(bx, 16, bw, 7, BAR_BG);
+    if let (Some(counted), Some(budget)) = (d.counted, d.budget.filter(|&b| b > 0)) {
+        let at = |share: f64| bx + ((share.clamp(0.0, 1.0)) * f64::from(bw)).round() as u32;
+        let share = counted as f64 / budget as f64;
+        let over = share * 100.0 >= d.room_pct as f64;
+        c.rect(bx, 16, at(share) - bx, 7, if over { PINK } else { CYAN });
+        if let Some(used) = d.used {
+            // The real use, under what the line counts.
+            c.rect(bx, 21, at(used as f64 / budget as f64) - bx, 2, WHITE);
+        }
+        c.rect(at(d.keep_pct as f64 / 100.0), 14, 1, 11, MUTED);
+        c.rect(at(d.room_pct as f64 / 100.0), 14, 1, 11, ORANGE_T);
+    }
+
+    // Row 3: the numbers of the bar.
+    let gb = |b: Option<u64>| b.map_or_else(|| "N/A".to_owned(), |b| format!("{:.1}", gib(b)));
+    let pct = match (d.counted, d.budget.filter(|&b| b > 0)) {
+        (Some(u), Some(b)) => format!("{:.0}%", u as f64 * 100.0 / b as f64),
+        _ => "N/A".to_owned(),
+    };
+    let mut x = pair(&mut c, 8, 28, "USED", &format!("{}/{} GB", gb(d.used), gb(d.budget)), WHITE);
+    x = pair(&mut c, x, 28, "COUNTED", &format!("{} GB {pct}", gb(d.counted)), WHITE);
+    let fell = d.budget.map_or(0, |b| d.first_budget.saturating_sub(b));
+    x = pair(&mut c, x, 28, "BUDGET DOWN", &format!("{:.1} GB", gib(fell)), alarm(fell >= 1 << 30));
+    pair(&mut c, x, 28, "ROOM", if d.room { "YES" } else { "NO" }, if d.room { CYAN } else { PINK });
+
+    // Row 4: what holds the card.
+    let mut x = pair(&mut c, 8, 40, "TEX", &gb(Some(d.tex)), WHITE);
+    x = pair(&mut c, x, 40, "BUF", &gb(Some(d.buf)), WHITE);
+    x = pair(&mut c, x, 40, "RT", &gb(Some(d.rt)), WHITE);
+    x = pair(&mut c, x, 40, "OTHER", &gb(d.other), WHITE);
+    pair(&mut c, x, 40, "SHARED", &format!("{} GB", gb(d.shared)), WHITE);
+
+    // Row 5: textures per second.
+    let [black, blurry, back, refused, changed] = d.rates;
+    let mut x = pair(&mut c, 8, 52, "PER S  BLACK", &compact(black), alarm(black > 0.0));
+    x = pair(&mut c, x, 52, "BLURRY", &compact(blurry), if blurry > 0.0 { ORANGE_T } else { WHITE });
+    x = pair(&mut c, x, 52, "BACK", &compact(back), WHITE);
+    x = pair(&mut c, x, 52, "REFUSED", &compact(refused), WHITE);
+    pair(&mut c, x, 52, "CHANGED UNNOTICED", &compact(changed), WHITE);
+
+    // Row 6: the same since the start.
+    let t = &d.totals;
+    let mut x = pair(&mut c, 8, 64, "TOTAL  BLACK", &compact(t.black as f64), alarm(t.black > 0));
+    x = pair(&mut c, x, 64, "BLURRY", &compact(t.blurry as f64), WHITE);
+    x = pair(&mut c, x, 64, "BACK", &compact(t.back as f64), WHITE);
+    x = pair(&mut c, x, 64, "REFUSED", &compact(t.refused as f64), WHITE);
+    pair(&mut c, x, 64, "CHANGED", &compact(t.changed as f64), WHITE);
+
+    // Row 7: why refusals were not made blurry (`crate::draw::NotReduced`).
+    let [off, not_placed, not_2d, cap, no_texture, has_copy] = t.not_blurry_shares();
+    let mut x = c.text(8, 76, 1, MUTED, "NOT BLURRY") + 10;
+    for (label, share) in
+        [("NOT 2D", not_2d), ("HAD COPY", has_copy), ("CAP", cap), ("NOT PLACED", not_placed), ("NO TEX", no_texture), ("OFF", off)]
+    {
+        x = pair(&mut c, x, 76, label, &format!("{share}%"), WHITE);
+    }
+
+    // Row 8: pipelines and the PC's memory.
+    let mut x = pair(&mut c, 8, 88, "PIPELINES", &compact(d.making as f64), if d.making > 0 { CYAN } else { WHITE });
+    x = pair(&mut c, x, 88, "DROPPED/FRAME", &compact(d.dropped_per_frame), alarm(d.dropped_per_frame >= 1.0));
+    x = pair(&mut c, x, 88, "COMMIT FREE", &format!("{:.1} GB", gib(d.commit_free)), alarm(d.commit_free < 3 << 30));
+    pair(&mut c, x, 88, "PRESSURE", &d.pressure.to_string(), alarm(d.pressure > 0));
+
+    // Row 9: the RHI per frame: stalls on the card, copy-back, the swap
+    // chain's latency wait; DirectStorage's queue.
+    let ms = |v: f64| format!("{v:.1} MS");
+    let mut x = pair(&mut c, 8, 100, "SYNC", &ms(d.sync_ms), alarm(d.sync_ms >= 8.0));
+    x = pair(&mut c, x, 100, "BACK", &ms(d.back_ms), alarm(d.back_ms >= 4.0));
+    x = pair(&mut c, x, 100, "LATENCY", &ms(d.latency_ms), WHITE);
+    x = pair(&mut c, x, 100, "DSTORAGE", &compact(d.ds_pending as f64), if d.ds_pending > 0 { CYAN } else { WHITE });
+    pair(&mut c, x, 100, "MB/S", &compact(d.ds_mb_s), WHITE);
+
+    // Row 10: texture read feedback (`crate::feedback`).
+    let x = c.text(8, 112, 1, MUTED, "FEEDBACK") + 10;
+    match d.feedback {
+        Some([parked, woken, mb]) => {
+            let mut x = pair(&mut c, x, 112, "PARKED", &compact(parked as f64), WHITE);
+            x = pair(&mut c, x, 112, "WOKEN", &compact(woken as f64), WHITE);
+            pair(&mut c, x, 112, "PARKED MB", &compact(mb as f64), WHITE);
+        }
+        None => {
+            c.text(x, 112, 1, MUTED, "OFF");
+        }
+    }
+
+    // Row 11: dominant dropped-draw cause (`crate::draw::top_dropped_reason`).
+    let x = c.text(8, 124, 1, MUTED, "DROPPED TOP") + 10;
+    match d.dropped_top {
+        Some((reason, count)) => {
+            pair(&mut c, x, 124, reason, &compact(count as f64), alarm(count > 0));
+        }
+        None => {
+            c.text(x, 124, 1, MUTED, "NONE");
         }
     }
     c
@@ -944,6 +1289,20 @@ pub(super) struct Panel {
     compile_changed: bool,
     banner: Option<Buffers>,
     banner_failed: bool,
+    /// Per frame of `history`: [`EVENT_BLACK`] ...
+    events: VecDeque<u8>,
+    /// `null_no_room` and `refused_no_room` at the last frame.
+    last_black: u64,
+    last_refused: u64,
+    /// The debug page's totals at the last snapshot, and when.
+    tex_before: TexTotals,
+    tex_since: Instant,
+    /// The mark written last and until when its number is shown.
+    mark: Option<(u64, Instant)>,
+    debug_snap: Option<DebugPage>,
+    debug_changed: bool,
+    debug_buffers: Option<Buffers>,
+    debug_failed: bool,
 }
 
 impl Panel {
@@ -971,16 +1330,72 @@ impl Panel {
             compile_changed: false,
             banner: None,
             banner_failed: false,
+            events: VecDeque::with_capacity(HISTORY),
+            last_black: 0,
+            last_refused: 0,
+            tex_before: TexTotals::default(),
+            tex_since: now,
+            mark: None,
+            debug_snap: None,
+            debug_changed: false,
+            debug_buffers: None,
+            debug_failed: false,
         }
+    }
+
+    /// F4: writes a `MARK` line with what the debug page shows to the log,
+    /// whether the overlay is shown or not.
+    fn write_mark(&mut self, now: Instant) {
+        let n = MARKS.fetch_add(1, Ordering::Relaxed) + 1;
+        self.mark = Some((n, now + MARK_SHOWN));
+        self.changed = true;
+        self.debug_changed = true;
+        let t = TexTotals::now();
+        let memory = super::host().and_then(|h| h.video_memory());
+        let (budget, used) = memory.map_or((0, 0), |[budget, used, ..]| (budget, used));
+        let counted = used.saturating_sub(crate::pool::texture_room())
+            + crate::shadow::card_room_kept()
+            + crate::resource::targets_room_kept();
+        let frame_ms = self.snap.as_ref().map_or(0.0, |s| s.frame_ms);
+        tracing::info!(
+            mark = n,
+            vram_used_mb = used >> 20,
+            vram_budget_mb = budget >> 20,
+            vram_counted_mb = counted >> 20,
+            first_budget_mb = crate::residency::vram_policy().local_budget_bytes >> 20,
+            room = crate::resource::last_room(),
+            room_pct = crate::resource::room_percent(),
+            keep_pct = crate::residency::base_texture_keep_percent(),
+            black = t.black,
+            blurry = t.blurry,
+            back = t.back,
+            refused = t.refused,
+            changed = t.changed,
+            not_blurry = ?t.not_blurry,
+            pipelines_making = crate::pipeline::making(),
+            commit_free_mb = crate::residency::available_commit() >> 20,
+            pressure = crate::host::current_pressure_level(),
+            frame_ms = format_args!("{frame_ms:.1}"),
+            "MARK {n} (F4): the player marked this moment"
+        );
     }
 
     /// A frame was presented; `line`: the counters go back to 0 right behind
     /// this call. (Not shown it asks for the key's state and shader queue.)
     pub(super) fn frame(&mut self, line: bool) {
         if pressed() {
-            shown().fetch_xor(true, Ordering::Relaxed);
+            let _ = mode().fetch_update(Ordering::Relaxed, Ordering::Relaxed, |m| Some(next_mode(m)));
+            self.debug_changed = true;
         }
         let now = Instant::now();
+        if mark_pressed() {
+            self.write_mark(now);
+        }
+        if self.mark.is_some_and(|(_, until)| now >= until) {
+            self.mark = None;
+            self.changed = true;
+            self.debug_changed = true;
+        }
         let making = crate::pipeline::making();
         if making > 0 {
             self.compile_zero_since = None;
@@ -1003,20 +1418,30 @@ impl Panel {
             self.compile_peak = 0;
             self.compile_zero_since = None;
         }
-        if !shown().load(Ordering::Relaxed) {
+        if !shown() {
             self.frames = 0;
             return;
         }
         let dt_ms = (now - self.last).as_secs_f64() * 1e3;
+        // What happened in this frame, for the ticks over the frame-time line.
+        let black = crate::descriptor::host::TEX_HEALTH[2].load(Ordering::Relaxed);
+        let refused = crate::descriptor::host::TEX_HEALTH[4].load(Ordering::Relaxed);
+        let events = if black > self.last_black { EVENT_BLACK } else { 0 }
+            | if refused > self.last_refused { EVENT_REFUSED } else { 0 }
+            | if making > 0 { EVENT_COMPILING } else { 0 };
+        (self.last_black, self.last_refused) = (black, refused);
         if self.frames == 0 && now - self.last > 2 * EVERY {
             (self.since, self.last, self.worst, self.before) = (now, now, 0.0, Counters::now());
+            (self.tex_before, self.tex_since) = (TexTotals::now(), now);
             self.frames = 0;
             self.cpu.sample();
         } else {
             if self.history.len() == HISTORY {
                 self.history.pop_front();
+                self.events.pop_front();
             }
             self.history.push_back(dt_ms as f32);
+            self.events.push_back(events);
             self.worst = self.worst.max(dt_ms);
             self.last = now;
         }
@@ -1105,8 +1530,66 @@ impl Panel {
             sys_ram_total_gb: gib(sys_total),
             sys_commit_gb: gib(sys_commit),
             history_ms: self.history.iter().copied().collect(),
+            events: self.events.iter().copied().collect(),
+            mark: self.mark.map(|(n, _)| n),
         });
         self.changed = true;
+
+        // The debug page, made only while shown (its numbers per second are
+        // over the time since the last one made).
+        let totals = TexTotals::now();
+        if debug_shown() {
+            let policy = crate::residency::vram_policy();
+            let keep_pct = crate::residency::base_texture_keep_percent();
+            let room_pct = if crate::shadow::ram_tight() {
+                crate::resource::room_percent().saturating_sub(3)
+            } else {
+                crate::resource::room_percent()
+            };
+            let counted = local.map(|s| {
+                s.CurrentUsage.saturating_sub(crate::pool::texture_room())
+                    + crate::shadow::card_room_kept()
+                    + crate::resource::targets_room_kept()
+            });
+            self.debug_snap = Some(DebugPage {
+                stamp: stamp(
+                    crate::console::current().name(),
+                    policy.tier.label(),
+                    keep_pct,
+                    room_pct,
+                    env!("REDHEX_TRANSLATOR"),
+                ),
+                keep_pct,
+                room_pct,
+                used: local.map(|s| s.CurrentUsage),
+                budget: local.map(|s| s.Budget),
+                first_budget: policy.local_budget_bytes,
+                counted,
+                room: crate::resource::last_room(),
+                tex: tex_bytes,
+                buf: buf_bytes,
+                rt: rt_bytes,
+                other,
+                shared: shared.map(|s| s.CurrentUsage),
+                totals,
+                rates: totals.rates(self.tex_before, (now - self.tex_since).as_secs_f64()),
+                making,
+                dropped_per_frame: c[8],
+                commit_free: crate::residency::available_commit(),
+                pressure: crate::host::current_pressure_level(),
+                marks: MARKS.load(Ordering::Relaxed),
+                mark: self.mark.map(|(n, _)| n),
+                feedback: crate::feedback::counters(),
+                dropped_top: crate::draw::top_dropped_reason(),
+                sync_ms: c[11] / 1e3,
+                back_ms: c[5] / 1e3,
+                latency_ms: c[12] / 1e3,
+                ds_pending: crate::rhi_stats::dstorage_now().0,
+                ds_mb_s: c[13] * fps / 1e6,
+            });
+            self.debug_changed = true;
+        }
+        (self.tex_before, self.tex_since) = (totals, now);
         (self.since, self.frames, self.worst) = (now, 0, 0.0);
         self.cost = now.elapsed();
     }
@@ -1123,7 +1606,7 @@ impl Panel {
         format: DXGI_FORMAT,
     ) {
         self.last_size = (width, height);
-        let draw_hud = shown().load(Ordering::Relaxed) && !self.failed && self.snap.is_some();
+        let draw_hud = shown() && !self.failed && self.snap.is_some();
         let draw_banner = self.compile_making > 0 && !self.banner_failed;
         if !draw_hud && !draw_banner {
             return;
@@ -1151,6 +1634,28 @@ impl Panel {
                 let (dst_x, dst_y) = panel_origin(corner(), (width, height), (w, h));
                 buffers.copy_to(&list.list, back, (width, height), (dst_x, dst_y));
                 hud_box = Some((dst_x, dst_y, w.min(width), h.min(height)));
+            }
+        }
+
+        if let Some(hud) = hud_box
+            && debug_shown()
+            && !self.debug_failed
+            && let Some(page) = self.debug_snap.as_ref()
+        {
+            if self.debug_buffers.as_ref().is_none_or(|b| (b.format, b.scale) != (format, scale)) {
+                std::mem::forget(self.debug_buffers.take());
+                self.debug_buffers = Buffers::new(host, format, scale, DEBUG_W, DEBUG_H);
+                self.debug_failed = self.debug_buffers.is_none();
+                self.debug_changed = true;
+            }
+            if let Some(buffers) = &mut self.debug_buffers {
+                if std::mem::take(&mut self.debug_changed) {
+                    buffers.write_canvas(&paint_debug(page));
+                }
+                let (w, h) = (DEBUG_W * scale, DEBUG_H * scale);
+                let (x, y) = debug_origin(corner(), hud, (w, h), (width, height));
+                buffers.copy_to(&list.list, back, (width, height), (x, y));
+                hud_box = Some(union(hud, (x, y, w.min(width), h.min(height))));
             }
         }
 
@@ -1244,7 +1749,143 @@ mod tests {
         sys_ram_total_gb: 61.4,
         sys_commit_gb: 48.0,
         history_ms: vec![28.0, 31.0, 85.0, 32.0],
+        events: vec![0, EVENT_COMPILING, EVENT_BLACK | EVENT_REFUSED, 0],
+        mark: None,
     }
+    }
+
+    fn test_page() -> DebugPage {
+        DebugPage {
+            stamp: stamp("Xbox Series S", "16GB", 91, 97, "1a2b3c4d5e6f"),
+            keep_pct: 91,
+            room_pct: 97,
+            used: Some(13_100 << 20),
+            budget: Some(14_000 << 20),
+            first_budget: 15_419 << 20,
+            counted: Some(13_700 << 20),
+            room: false,
+            tex: 6_400 << 20,
+            buf: 3_100 << 20,
+            rt: 2_200 << 20,
+            other: Some(1_100 << 20),
+            shared: Some(3 << 30),
+            totals: TexTotals { black: 14_697, refused: 1_923_808, blurry: 16_375, back: 782, changed: 94, not_blurry: [0, 5, 40, 0, 0, 55] },
+            rates: [120.0, 140.0, 3.0, 18_000.0, 2.0],
+            making: 12,
+            dropped_per_frame: 171.0,
+            commit_free: 12 << 30,
+            pressure: 0,
+            marks: 3,
+            mark: None,
+            feedback: Some([18_000, 2_400, 1_900]),
+            dropped_top: Some(("NO PSO", 171)),
+            sync_ms: 9.5,
+            back_ms: 3.1,
+            latency_ms: 0.4,
+            ds_pending: 37,
+            ds_mb_s: 812.0,
+        }
+    }
+
+    #[test]
+    fn f3_steps_through_hidden_hud_and_debug_page() {
+        assert_eq!(next_mode(0), 1);
+        assert_eq!(next_mode(1), 2);
+        assert_eq!(next_mode(2), 0);
+    }
+
+    #[test]
+    fn the_debug_page_is_painted_with_the_bar_red_past_the_room_line() {
+        let page = test_page();
+        let canvas = paint_debug(&page);
+        assert_eq!((canvas.w, canvas.h), (DEBUG_W as usize, DEBUG_H as usize));
+        // 13.7 of 14.0 GB counted is 97.9 %, past the 97 % line: red.
+        assert_eq!(canvas.rgb[18 * canvas.w + BAR.0 as usize + 10], PINK);
+        let mut under = page.clone();
+        under.counted = Some(10_000 << 20);
+        let canvas = paint_debug(&under);
+        assert_eq!(canvas.rgb[18 * canvas.w + BAR.0 as usize + 10], CYAN);
+        // Without a budget the bar stays empty.
+        under.budget = None;
+        let canvas = paint_debug(&under);
+        assert_eq!(canvas.rgb[18 * canvas.w + BAR.0 as usize + 10], BAR_BG);
+        let mut no_drops = page.clone();
+        no_drops.dropped_top = None;
+        let no_drops_canvas = paint_debug(&no_drops);
+        assert_eq!((no_drops_canvas.w, no_drops_canvas.h), (DEBUG_W as usize, DEBUG_H as usize));
+
+        for scale in [1u32, 2] {
+            let pitch = (DEBUG_W * scale * 4).next_multiple_of(256) as usize;
+            assert_eq!(canvas.pack(scale, DXGI_FORMAT_R8G8B8A8_UNORM, pitch).len(), pitch * (DEBUG_H * scale) as usize);
+        }
+    }
+
+    /// The RHI row: sync stalls of 8 ms or more a frame are shown in pink,
+    /// fewer are not.
+    #[test]
+    fn the_rhi_row_shows_long_sync_stalls_in_pink() {
+        let pink_in_row = |page: &DebugPage| {
+            let canvas = paint_debug(page);
+            (100..108).any(|y| (0..canvas.w).any(|x| canvas.rgb[y * canvas.w + x] == PINK))
+        };
+        let mut page = test_page();
+        assert!(pink_in_row(&page));
+        page.sync_ms = 1.0;
+        assert!(!pink_in_row(&page));
+    }
+
+    #[test]
+    fn the_stamp_uses_only_characters_the_overlay_has() {
+        let s = stamp("Xbox Series S", "24GB+", 92, 96, "1a2b3c4d5e6f");
+        assert_eq!(s, "SERIES S 24GB KEEP 92 ROOM 96 TR 1A2B3C4D");
+        assert!(s.bytes().all(|b| glyph(b) != glyph(b'#')), "{s}");
+    }
+
+    #[test]
+    fn counts_fit_in_five_characters() {
+        assert_eq!(compact(950.0), "950");
+        assert_eq!(compact(9_949.0), "9949");
+        assert_eq!(compact(18_000.0), "18K");
+        assert_eq!(compact(1_923_808.0), "1.9M");
+        assert_eq!(compact(12_400_000.0), "12M");
+        assert_eq!(compact(-1.0), "0");
+    }
+
+    #[test]
+    fn rates_and_shares_of_the_texture_totals() {
+        let before = TexTotals { black: 100, refused: 1_000, ..Default::default() };
+        let now = TexTotals { black: 130, refused: 900, not_blurry: [0, 1, 3, 0, 0, 4], ..Default::default() };
+        let rates = now.rates(before, 0.5);
+        assert_eq!(rates[0], 60.0);
+        // Counters reset to less: none, not a huge number.
+        assert_eq!(rates[3], 0.0);
+        assert_eq!(now.not_blurry_shares(), [0, 12, 37, 0, 0, 50]);
+        assert_eq!(TexTotals::default().not_blurry_shares(), [0; 6]);
+    }
+
+    #[test]
+    fn frame_events_tick_the_worst_first() {
+        assert_eq!(event_color(0), None);
+        assert_eq!(event_color(EVENT_COMPILING), Some(CYAN));
+        assert_eq!(event_color(EVENT_REFUSED | EVENT_COMPILING), Some(ORANGE_T));
+        assert_eq!(event_color(EVENT_BLACK | EVENT_REFUSED), Some(PINK));
+        // The HUD with ticks and with a mark is painted.
+        let mut s = test_snapshot();
+        s.mark = Some(7);
+        let canvas = paint_hud(&s);
+        assert_eq!(canvas.h, BASE_H as usize);
+    }
+
+    #[test]
+    fn the_debug_page_sits_under_the_hud_at_the_top_and_over_it_at_the_bottom() {
+        let hud = (1350, 0, 570, 120);
+        assert_eq!(debug_origin(Corner::TopRight, hud, (570, 100), (1920, 1080)), (1350, 120));
+        let hud = (0, 960, 570, 120);
+        assert_eq!(debug_origin(Corner::BottomLeft, hud, (570, 100), (1920, 1080)), (0, 860));
+        // A screen too short for both: the page stays on it.
+        let hud = (0, 0, 570, 120);
+        assert_eq!(debug_origin(Corner::TopLeft, hud, (570, 100), (800, 150)), (0, 50));
+        assert_eq!(union((1350, 0, 570, 120), (1350, 120, 570, 100)), (1350, 0, 570, 220));
     }
 
     #[test]

@@ -1,4 +1,9 @@
 //! Time structurisation only; the synthetic programs need no title files or GPU.
+//!
+//! Each case runs a warm-up pass, then 9 samples of 64 programs; it prints
+//! the median, the spread ((max - min) / median) and one `BENCH suite=shader`
+//! line (one side measured: baseline and candidate alike). A program that
+//! does not structure fails the run.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -24,25 +29,30 @@ fn program(masks: u32, run: usize) -> ir::Program {
 
 fn main() {
     const BATCH: u32 = 64;
+    const SAMPLES: usize = 9;
     for (label, masks, run) in [
         ("unmasked", 0, 512),
         ("short runs", 8, 1),
         ("long runs", 8, 64),
     ] {
         let p = program(masks, run);
-        black_box(structure(&p).unwrap());
-        let mut samples = [std::time::Duration::ZERO; 9];
+        let ok = structure(&p).is_ok();
+        assert!(ok, "{label}: the program does not structure");
+        let mut samples = [0.0f64; SAMPLES];
         for sample in &mut samples {
             let start = Instant::now();
             for _ in 0..BATCH {
                 black_box(structure(black_box(&p)).unwrap());
             }
-            *sample = start.elapsed() / BATCH;
+            *sample = start.elapsed().as_secs_f64() * 1e9 / f64::from(BATCH);
         }
-        samples.sort_unstable();
+        samples.sort_by(f64::total_cmp);
+        let median = samples[SAMPLES / 2];
+        let spread = (samples[SAMPLES - 1] - samples[0]) / median * 100.0;
+        println!("{label}: {median:.0} ns per program (median), spread {spread:.1} %");
         println!(
-            "{label}: {:?} per program (median)",
-            samples[samples.len() / 2]
+            "BENCH suite=shader name=structure_{} kind=cpu baseline={median:.4} candidate={median:.4} unit=ns delta_pct=+0.00 spread_pct={spread:.2} ok={ok} note=masks_{masks}_run_{run}",
+            label.replace(' ', "_")
         );
     }
 }

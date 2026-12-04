@@ -140,7 +140,8 @@ pub(crate) fn host_adapter_vram() -> Option<HostAdapterVram> {
     let host = crate::host::host()?;
     let [local_budget_bytes, local_used_bytes, shared_budget_bytes, shared_used_bytes] =
         host.video_memory()?;
-    let (dedicated_bytes, is_uma) = host_adapter_static_info().unwrap_or((local_budget_bytes, false));
+    let (raw_dedicated, is_uma) = host_adapter_static_info().unwrap_or((local_budget_bytes, false));
+    let dedicated_bytes = crate::residency::clamp_test_vram_budget(raw_dedicated);
     Some(HostAdapterVram {
         dedicated_bytes,
         local_budget_bytes,

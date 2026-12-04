@@ -192,6 +192,9 @@ pub(crate) enum Attr {
     ReadOnly = 3,
     /// Barriers.
     NoDuplicate = 4,
+    /// `main` of a pixel shader whose wave operations take helper lanes in (SM 6.7
+    /// `WaveOpsIncludeHelperLanes`): the string attribute `waveops-include-helper-lanes`.
+    HelperLanes = 5,
 }
 
 struct Func {
@@ -409,6 +412,13 @@ impl Module {
         V::Func(i)
     }
 
+    /// Gives function `f` (made by [`Self::function`]) the attributes `attr`.
+    pub fn set_attr(&mut self, f: V, attr: Attr) {
+        if let V::Func(i) = f {
+            self.funcs[i as usize].attr = Some(attr);
+        }
+    }
+
     /// An external global of type `ty` in address space `space` (DXIL
     /// declares thread-group shared memory this way).
     pub fn global(&mut self, name: &str, ty: Ty, space: u32) -> V {
@@ -615,7 +625,9 @@ impl Module {
         w.enter(MODULE_BLOCK, 3);
         w.record(1, &[1]); // VERSION: relative value ids
 
-        // Attribute groups 1-4 and one list per group.
+        // Attribute groups 1-4 (5 where a function has it) and one list per group.
+        let helper_lanes = self.funcs.iter().any(|f| matches!(f.attr, Some(Attr::HelperLanes)));
+        let groups = if helper_lanes { 5 } else { 4 };
         w.enter(PARAMATTR_GROUP_BLOCK, 3);
         for (id, kinds) in [
             (1, &[18u64, 20][..]),
@@ -629,9 +641,16 @@ impl Module {
             }
             w.record(3, &r);
         }
+        if helper_lanes {
+            // A string attribute without a value: kind 3, its characters, a 0.
+            let mut r = vec![5, 0xFFFF_FFFF, 3];
+            r.extend(b"waveops-include-helper-lanes".iter().map(|&c| u64::from(c)));
+            r.push(0);
+            w.record(3, &r);
+        }
         w.exit();
         w.enter(PARAMATTR_BLOCK, 3);
-        for id in 1..=4 {
+        for id in 1..=groups {
             w.record(2, &[id]);
         }
         w.exit();

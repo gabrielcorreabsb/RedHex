@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using RedHexLauncher.Services;
 using Xunit;
 
@@ -68,6 +68,54 @@ public class PreflightTests
                 Preflight.RowShaderCache, Preflight.RowProcesses, Preflight.RowGameMode, Preflight.RowRuntimeFiles
             },
             report.Rows.Select(r => r.Id));
+    }
+
+    [Fact]
+    public void Profile_row_appears_when_specified_and_flags_customizer_as_amber_info()
+    {
+        var clean = Preflight.Evaluate(Facts() with { ActiveProfile = "balanced", Customized = false });
+        var cleanRow = Row(clean, Preflight.RowProfile);
+        Assert.Equal(PreflightSeverity.Green, cleanRow.Severity);
+        Assert.True(cleanRow.Informational);
+        Assert.Equal("balanced", cleanRow.Detail);
+
+        var custom = Preflight.Evaluate(Facts() with { ActiveProfile = "balanced", Customized = true });
+        var customRow = Row(custom, Preflight.RowProfile);
+        Assert.Equal(PreflightSeverity.Amber, customRow.Severity);
+        Assert.True(customRow.Informational);
+        Assert.Equal("balanced + custom", customRow.Detail);
+        Assert.False(custom.BlocksLaunch(false));
+    }
+
+    [Fact]
+    public void Vram_budget_row_warns_amber_when_other_apps_hold_more_than_1_5_gb()
+    {
+        var clean = Preflight.Evaluate(Facts() with
+        {
+            DedicatedVramGb = 16.0,
+            DxgiBudgetGb = 15.2,
+            DxgiCurrentUsageGb = 0.0
+        });
+        var cleanRow = Row(clean, Preflight.RowVramBudget);
+        Assert.Equal(PreflightSeverity.Green, cleanRow.Severity);
+
+        var tightBudget = Preflight.Evaluate(Facts() with
+        {
+            DedicatedVramGb = 16.0,
+            DxgiBudgetGb = 13.8,
+            DxgiCurrentUsageGb = 0.0
+        });
+        var tightRow = Row(tightBudget, Preflight.RowVramBudget);
+        Assert.Equal(PreflightSeverity.Amber, tightRow.Severity);
+        Assert.False(tightBudget.BlocksLaunch(false));
+
+        var highUsage = Preflight.Evaluate(Facts() with
+        {
+            DedicatedVramGb = 16.0,
+            DxgiBudgetGb = 15.5,
+            DxgiCurrentUsageGb = 2.0
+        });
+        Assert.Equal(PreflightSeverity.Amber, Row(highUsage, Preflight.RowVramBudget).Severity);
     }
 
     [Fact]

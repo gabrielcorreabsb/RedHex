@@ -87,7 +87,24 @@ public class MeasureToolsTests : IDisposable
     [Fact]
     public void An_absent_PresentMon_folder_reports_no_tool_instead_of_throwing()
     {
-        Assert.Null(PresentMonTool.Find(_root));
+        Assert.Null(PresentMonTool.Find(_root, pathEnv: ""));
+    }
+
+    [Fact]
+    public void Finds_PresentMon_in_release_tools_folder_and_on_PATH()
+    {
+        var releaseDir = PresentMonTool.ReleaseToolsDir(_root);
+        Directory.CreateDirectory(releaseDir);
+        var relExe = Path.Combine(releaseDir, "PresentMon.exe");
+        File.WriteAllText(relExe, "");
+        Assert.Equal(relExe, PresentMonTool.Find(_root, pathEnv: ""));
+
+        Directory.Delete(releaseDir, recursive: true);
+        var pathDir = Path.Combine(_root, "bin-on-path");
+        Directory.CreateDirectory(pathDir);
+        var pathExe = Path.Combine(pathDir, "PresentMon-2.9.2-x64.exe");
+        File.WriteAllText(pathExe, "");
+        Assert.Equal(pathExe, PresentMonTool.Find(_root, pathEnv: pathDir));
     }
 
     [Fact]
@@ -111,7 +128,7 @@ public class MeasureToolsTests : IDisposable
         var dir = PresentMonTool.ToolsDir(_root);
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "PresentMon-x86-2.6.0.exe"), "");
-        Assert.Null(PresentMonTool.Find(_root));
+        Assert.Null(PresentMonTool.Find(_root, pathEnv: ""));
     }
 
     [Fact]
@@ -123,6 +140,8 @@ public class MeasureToolsTests : IDisposable
         Assert.Contains("--process_name redhex.exe",
             PresentMonTool.Arguments("out.csv", 180, "redhex.exe"));
         Assert.Contains("--terminate_after_timed", args);
+        Assert.Contains("--stop_existing_session", args);
+        Assert.Contains("--no_console_stats", args);
         Assert.Contains(@"--output_file ""X:\runs\A1\presentmon.csv""", args);
         // The timer runs one second past the run so the last frame is captured.
         Assert.Contains("--timed 181", args);
@@ -195,5 +214,38 @@ public class MeasureToolsTests : IDisposable
         {
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    [Fact]
+    public async Task MeasureScriptRunner_parses_large_log_quickly_and_reports_stages()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, ".redhex-root")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var script = MeasureScriptRunner.ScriptPath(dir!.FullName);
+        Assert.NotNull(script);
+
+        var logPath = Path.Combine(_root, "large.log");
+        var sb = new System.Text.StringBuilder();
+        var t0 = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        for (int i = 0; i < 6000; i++)
+        {
+            var ts = t0.AddMilliseconds(i * 20).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+            sb.Append(ts).Append(" INFO redhex_gpu::host: 45 fps, 22.2 ms/frame, drawn 5000, dropped ")
+              .Append(i % 10).AppendLine(" draws");
+        }
+        File.WriteAllText(logPath, sb.ToString());
+
+        var outBase = Path.Combine(_root, "summary-large");
+        var args = MeasureScriptRunner.Arguments(script!, "perf", outBase, 0, log: logPath);
+        var (code, output) = await MeasureScriptRunner.RunAsync(script!, args, dir.FullName, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        Assert.Equal(0, code);
+        Assert.Contains("[stage] log-read", output);
+        Assert.Contains("[stage] log-stats", output);
+        Assert.Contains("[stage] write-summary", output);
+        Assert.True(File.Exists(outBase + ".md"));
+        Assert.True(File.Exists(outBase + "-log.csv"));
     }
 }

@@ -58,7 +58,9 @@ public sealed record RunCard(
     RunHardware Hardware,
     PreflightRecord Preflight,
     string? LogFile,
-    string? FrameTimesFile)
+    string? FrameTimesFile,
+    bool Customized = false,
+    IReadOnlyDictionary<string, string>? CustomOverridesDiff = null)
 {
     /// <summary>
     /// The run's folder name: sortable to the second, plus a short random tail
@@ -149,7 +151,11 @@ public static class RunCardWriter
                 profile = Sanitizer.Clean(card.Profile, clean),
                 tier = Sanitizer.Clean(card.Tier, clean),
                 console = Sanitizer.Clean(card.Console, clean),
-                framegen = card.FrameGen
+                framegen = card.FrameGen,
+                customized = card.Customized,
+                custom_overrides = (card.CustomOverridesDiff ?? new Dictionary<string, string>()).ToDictionary(
+                    kv => kv.Key,
+                    kv => Sanitizer.Clean(kv.Value, clean))
             },
             env_diff = card.EffectiveEnvDiff.ToDictionary(
                 kv => kv.Key,

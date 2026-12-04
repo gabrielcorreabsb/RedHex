@@ -35,7 +35,7 @@ public partial class PreflightPanel : UserControl
     }
 
     /// <summary>Re-reads the machine and repaints every row.</summary>
-    public void Refresh(string? rootDir = null, HardwareReport? hw = null)
+    public void Refresh(string? rootDir = null, HardwareReport? hw = null, string? activeProfile = null, bool customized = false)
     {
         rootDir ??= ConfigStore.FindRootDir();
         hw ??= HardwareDetector.Detect();
@@ -47,7 +47,7 @@ public partial class PreflightPanel : UserControl
         // stale after the runtime exe has been replaced.
         ShaderCache.Reconcile(rootDir, sha);
 
-        var facts = Preflight.Detect(rootDir, hw, ShaderCache.Read(rootDir), sha);
+        var facts = Preflight.Detect(rootDir, hw, ShaderCache.Read(rootDir), sha, activeProfile, customized);
         Show(Preflight.Evaluate(facts));
     }
 

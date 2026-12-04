@@ -103,17 +103,24 @@ public sealed class AbSession
             var gameDir = Path.GetDirectoryName(_gameExe) ?? "";
             string consoleMode;
             Dictionary<string, string> env;
+            Dictionary<string, string> profileEnvWithoutCustom;
             if (_hw != null)
             {
                 var plan = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, config.Prefs, config.Custom, _hw, allowResolutionMod: false);
                 consoleMode = plan.Console;
                 env = plan.Env;
+                profileEnvWithoutCustom = EnvCatalog.ResolveLaunchPlan(_rootDir, gameDir, config.Prefs, null, _hw, allowResolutionMod: false).Env;
             }
             else
             {
                 consoleMode = config.Prefs.Console == "series-x" ? "series-x" : "series-s";
                 env = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, config.Prefs, config.Custom);
+                profileEnvWithoutCustom = EnvCatalog.BuildLaunchEnv(_rootDir, gameDir, config.Prefs, null);
             }
+            bool customized = config.Custom?.Customized == true;
+            var customDiff = customized
+                ? RunCardWriter.Diff(profileEnvWithoutCustom, env)
+                : new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             env["REDHEX_LOG_FILE"] = logFile;
             env["REDHEX_FRAME_TIMES_FILE"] = frameTimesFile;
 
@@ -141,34 +148,51 @@ public sealed class AbSession
                 Hardware: Hardware,
                 Preflight: RunCardWriter.RecordPreflight(preflight, preflightOverridden),
                 LogFile: logFile,
-                FrameTimesFile: frameTimesFile);
+                FrameTimesFile: frameTimesFile,
+                Customized: customized,
+                CustomOverridesDiff: customDiff);
             RunCardWriter.Write(card);
-
-            Process? presentMon = null;
-            if (usePresentMon)
-            {
-                var exe = PresentMonTool.Find(_rootDir);
-                if (exe != null)
-                {
-                    try
-                    {
-                        presentMon = PresentMonTool.StartElevated(
-                            exe, PresentMonTool.Arguments(presentMonCsv, totalSeconds, ProcessRunner.RuntimeExeName(_rootDir)), _rootDir);
-                        _log(Strings.Get("Smoke_Log_PresentMonStarted"));
-                    }
-                    catch (Exception ex)
-                    {
-                        _log(Strings.Get("Smoke_Log_PresentMonFailed", ex.Message));
-                    }
-                }
-            }
 
             var started = DateTime.UtcNow;
             Process? runtime = null;
+            Process? presentMon = null;
+            bool presentMonAttempted = false;
+            int? presentMonExitCode = null;
             using var sampler = new RunPeakSampler();
             try
             {
                 runtime = ProcessRunner.StartRuntime(_rootDir, _gameExe, env, showConsole: true, consoleMode);
+
+                if (usePresentMon)
+                {
+                    var exe = PresentMonTool.Find(_rootDir);
+                    if (exe == null)
+                    {
+                        _log(Strings.Get("Smoke_Log_PresentMonMissingTool"));
+                    }
+                    else
+                    {
+                        presentMonAttempted = true;
+                        try
+                        {
+                            presentMon = PresentMonTool.StartElevated(
+                                exe,
+                                PresentMonTool.Arguments(presentMonCsv, totalSeconds, ProcessRunner.RuntimeExeName(_rootDir)),
+                                _rootDir);
+                            _log(Strings.Get("Smoke_Log_PresentMonStartedPath", presentMonCsv));
+                            await Task.Delay(250, ct);
+                            if (presentMon.HasExited)
+                            {
+                                presentMonExitCode = presentMon.ExitCode;
+                                _log(Strings.Get("Smoke_Log_PresentMonExited", presentMonExitCode.Value, presentMonCsv));
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _log(Strings.Get("Smoke_Log_PresentMonFailed", ex.Message));
+                        }
+                    }
+                }
 
                 await DriveRouteAsync(started, totalSeconds, phases, ct);
 
@@ -177,6 +201,9 @@ public sealed class AbSession
                 {
                     try { runtime.Kill(entireProcessTree: true); } catch { }
                     _log(Strings.Get("Smoke_Log_RuntimeKilled"));
+                    // Kill only asks: until the process is gone it holds run.log,
+                    // and the summary below read it too early (QA F9).
+                    await WaitForExitAsync(runtime, TimeSpan.FromSeconds(10), ct);
                 }
             }
             finally
@@ -184,8 +211,28 @@ public sealed class AbSession
                 runtime?.Dispose();
                 if (presentMon != null)
                 {
-                    await WaitForExitAsync(presentMon, TimeSpan.FromSeconds(10), ct);
+                    await WaitForExitAsync(presentMon, TimeSpan.FromSeconds(15), CancellationToken.None);
+                    if (!presentMon.HasExited)
+                    {
+                        try { presentMon.Kill(entireProcessTree: true); } catch { }
+                        await WaitForExitAsync(presentMon, TimeSpan.FromSeconds(5), CancellationToken.None);
+                    }
+                    if (presentMon.HasExited && presentMonExitCode == null)
+                    {
+                        presentMonExitCode = presentMon.ExitCode;
+                        _log(Strings.Get("Smoke_Log_PresentMonExited", presentMonExitCode.Value, presentMonCsv));
+                    }
                     presentMon.Dispose();
+                }
+            }
+
+            if (presentMonAttempted)
+            {
+                bool csvReady = File.Exists(presentMonCsv) && new FileInfo(presentMonCsv).Length > 0;
+                if (!csvReady)
+                {
+                    string exitText = presentMonExitCode?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
+                    _log(Strings.Get("Smoke_Log_PresentMonNoCsv", presentMonCsv, exitText));
                 }
             }
 
@@ -252,6 +299,12 @@ public sealed class AbSession
 
         var (code, output) = await MeasureScriptRunner.RunAsync(
             script, args, _rootDir, TimeSpan.FromMinutes(5), ct);
+        if (code == -1 && !ct.IsCancellationRequested)
+        {
+            _log(Strings.Get("Smoke_Log_MeasureScriptExited", code, output.Trim()));
+            (code, output) = await MeasureScriptRunner.RunAsync(
+                script, args, _rootDir, TimeSpan.FromMinutes(5), ct);
+        }
         if (code != 0)
         {
             _log(Strings.Get("Smoke_Log_MeasureScriptExited", code, output.Trim()));

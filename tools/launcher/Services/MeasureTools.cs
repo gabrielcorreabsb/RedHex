@@ -48,20 +48,46 @@ public static class PresentMonTool
     /// <summary>Where <c>setup-refs.ps1 -DownloadTools</c> puts it.</summary>
     public static string ToolsDir(string rootDir) => Path.Combine(rootDir, ".refs", "tools", "presentmon");
 
+    /// <summary>Where a release package accepts a user-supplied PresentMon binary.</summary>
+    public static string ReleaseToolsDir(string rootDir) => Path.Combine(rootDir, "tools", "presentmon");
+
     /// <summary>
-    /// The newest <c>PresentMon-*.exe</c> in the tools folder, or null. Newest
-    /// by name, because the versions sort in the file name.
+    /// Searches <c>.refs\tools\presentmon</c>, <c>tools\presentmon</c>, and
+    /// <c>PATH</c> (unless suppressed for tests via <paramref name="pathEnv"/>)
+    /// for the newest 64-bit <c>PresentMon-*.exe</c> or <c>PresentMon.exe</c>.
     /// </summary>
-    public static string? Find(string rootDir)
+    public static string? Find(string rootDir, string? pathEnv = null)
     {
-        var dir = ToolsDir(rootDir);
+        var local = FindInDirectory(ToolsDir(rootDir))
+            ?? FindInDirectory(ReleaseToolsDir(rootDir));
+        if (local != null) return local;
+
+        var rawPath = pathEnv ?? Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(rawPath)) return null;
+
+        foreach (var entry in rawPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var dir = entry.Trim().Trim('"');
+            if (dir.Length == 0) continue;
+            var hit = FindInDirectory(dir);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    private static string? FindInDirectory(string dir)
+    {
         if (!Directory.Exists(dir)) return null;
         try
         {
-            return Directory.GetFiles(dir, "PresentMon-*.exe")
+            var versioned = Directory.GetFiles(dir, "PresentMon-*.exe")
                 .Where(f => !Path.GetFileName(f).Contains("PresentMon-x86", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();
+            if (versioned != null) return versioned;
+
+            var plain = Path.Combine(dir, "PresentMon.exe");
+            return File.Exists(plain) ? plain : null;
         }
         catch
         {
@@ -78,7 +104,7 @@ public static class PresentMonTool
     {
         // One second past the run so the last presented frame is in the capture.
         var s = Math.Max(0, seconds) + 1;
-        return $"--process_name {processName} --output_file \"{outputCsv}\" --timed {s} --terminate_after_timed";
+        return $"--process_name {processName} --output_file \"{outputCsv}\" --timed {s} --terminate_after_timed --stop_existing_session --no_console_stats";
     }
 
     /// <summary>
@@ -165,7 +191,17 @@ public static class MeasureScriptRunner
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("powershell.exe did not start.");
         var output = new StringBuilder();
-        proc.OutputDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
+        string lastStage = "startup";
+        proc.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data == null) return;
+            lock (output)
+            {
+                output.AppendLine(e.Data);
+                if (e.Data.StartsWith("[stage] ", StringComparison.Ordinal))
+                    lastStage = e.Data["[stage] ".Length..].Trim();
+            }
+        };
         proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
@@ -179,9 +215,17 @@ public static class MeasureScriptRunner
         catch (OperationCanceledException)
         {
             try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            return (-1, output.ToString() + "\r\n[measure-parse.ps1 timed out]");
+            string stageCopy;
+            string textCopy;
+            lock (output)
+            {
+                stageCopy = lastStage;
+                textCopy = output.ToString();
+            }
+            return (-1, textCopy + $"\r\n[measure-parse.ps1 timed out at stage: {stageCopy}]");
         }
 
+        proc.WaitForExit();
         return (proc.ExitCode, output.ToString());
     }
 }

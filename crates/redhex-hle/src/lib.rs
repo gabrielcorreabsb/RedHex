@@ -13,6 +13,8 @@
 
 mod host;
 mod image_watch;
+#[cfg(windows)]
+mod lod_scale;
 #[cfg(all(windows, feature = "diagnostics"))]
 pub use redhex_gpu::frame_phase;
 pub use redhex_gpu::frames_begun;
@@ -163,4 +165,21 @@ mod tests {
         // A call we do not implement is not passed to the host either.
         assert_eq!(r.classify("rpcrt4.dll", &name("RpcServerRegisterIf")), None);
     }
+}
+
+/// Bytes of one 64 KiB-aligned, 64 KiB-tiled RGBA8 UI surface.
+pub fn ui_surface_bytes(width: u32, height: u32) -> Result<u64, String> {
+    use redhex_formats::texture::{Dimension, Swizzle, Texture, TextureDesc};
+    let texture = Texture::new(&TextureDesc {
+        dimension: Dimension::Tex2d,
+        width,
+        height,
+        depth_or_array: 1,
+        mips: 1,
+        format: 28,
+        samples: 1,
+        swizzle: Swizzle::SW_64KB_D_X,
+    })
+    .map_err(|error| format!("UI surface layout ({width}x{height}): {error:?}"))?;
+    Ok(texture.size.next_multiple_of(64 * 1024))
 }

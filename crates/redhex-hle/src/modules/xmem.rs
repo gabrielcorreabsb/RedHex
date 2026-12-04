@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_COMMITMENT_LIMIT, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, ERROR_COMMITMENT_LIMIT, ERROR_NOT_ENOUGH_MEMORY, HANDLE, INVALID_HANDLE_VALUE,
+    SetLastError,
 };
 use windows_sys::Win32::System::Memory::{
     CreateFileMappingW, MEM_ADDRESS_REQUIREMENTS, MEM_COMMIT, MEM_EXTENDED_PARAMETER,
@@ -220,9 +221,149 @@ fn release_low_hold() -> bool {
 /// trustno1-coder, GPL-3.0.
 static TITLE_SPARE: Mutex<usize> = Mutex::new(0);
 
+const WINDOW_GRANULARITY: usize = 64 << 10;
+const MEM_TOP_DOWN_FLAG: u32 = 0x10_0000;
+const WINDOW_TRIES: usize = 8;
+const WIN_MEM_FREE: u32 = 0x1_0000;
+
+fn parse_own_search(setting: Option<&str>, wine: bool) -> bool {
+    match setting.map(str::trim) {
+        Some("0") => false,
+        Some("1") => true,
+        _ => !wine,
+    }
+}
+
+/// Whether reservations in a window are placed by our own walk of it
+/// (`REDHEX_XMEM_OWN_SEARCH=0`: system search; defaults on on native Windows,
+/// off under Wine where `REDHEX_XMEM_OWN_SEARCH=1` enables it; SandBar `ccf85ab2` + `dd9a1bee`).
+pub(crate) fn own_search() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let asked = std::env::var("REDHEX_XMEM_OWN_SEARCH").ok();
+        parse_own_search(asked.as_deref(), on_wine())
+    });
+    *ON
+}
+
+fn first_fit(
+    regions: impl IntoIterator<Item = (usize, usize, bool)>,
+    from: usize,
+    highest: usize,
+    size: usize,
+    align: usize,
+) -> Option<usize> {
+    let align = align.max(WINDOW_GRANULARITY).next_power_of_two();
+    let limit = highest.saturating_add(1);
+    regions.into_iter().filter(|&(_, _, free)| free).find_map(|(start, len, _)| {
+        let end = start.saturating_add(len).min(limit);
+        let at = start.max(from).checked_add(align - 1)? & !(align - 1);
+        (at < end && end - at >= size).then_some(at)
+    })
+}
+
+fn last_fit(
+    regions: impl IntoIterator<Item = (usize, usize, bool)>,
+    from: usize,
+    highest: usize,
+    size: usize,
+    align: usize,
+) -> Option<usize> {
+    let align = align.max(WINDOW_GRANULARITY).next_power_of_two();
+    let limit = highest.saturating_add(1);
+    regions
+        .into_iter()
+        .filter(|&(_, _, free)| free)
+        .filter_map(|(start, len, _)| {
+            let end = start.saturating_add(len).min(limit);
+            let at = end.checked_sub(size)? & !(align - 1);
+            (at >= start.max(from)).then_some(at)
+        })
+        .last()
+}
+
+fn free_regions(from: usize, highest: usize) -> impl Iterator<Item = (usize, usize, bool)> {
+    let mut at = from;
+    std::iter::from_fn(move || {
+        if at > highest {
+            return None;
+        }
+        // SAFETY: zeroed out-parameter filled by VirtualQueryEx.
+        let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `info` has valid size for `MEMORY_BASIC_INFORMATION`.
+        let n = unsafe {
+            VirtualQueryEx(
+                GetCurrentProcess(),
+                at as *const c_void,
+                &mut info,
+                size_of::<MEMORY_BASIC_INFORMATION>(),
+            )
+        };
+        let start = info.BaseAddress as usize;
+        let next = start.saturating_add(info.RegionSize);
+        if n == 0 || info.RegionSize == 0 || next <= at {
+            return None;
+        }
+        at = next;
+        Some((start, info.RegionSize, info.State == WIN_MEM_FREE))
+    })
+}
+
+/// Reserves `size` bytes inside `[lowest, highest]` using our own window walk
+/// (never calling kernel `RtlFindClearBitsEx` search).
+fn reserve_in_window(
+    lowest: usize,
+    highest: usize,
+    size: usize,
+    align: usize,
+    kind: u32,
+    protect: u32,
+) -> *mut c_void {
+    if size == 0 {
+        unsafe { SetLastError(ERROR_NOT_ENOUGH_MEMORY) };
+        return std::ptr::null_mut();
+    }
+    let step = align.max(WINDOW_GRANULARITY).next_power_of_two();
+    let top_down = kind & MEM_TOP_DOWN_FLAG != 0;
+    let kind = kind & !MEM_TOP_DOWN_FLAG;
+    let (mut from, mut top) = (lowest.max(step), highest);
+    for _ in 0..WINDOW_TRIES {
+        let found = if top_down {
+            last_fit(free_regions(from, top), from, top, size, align)
+        } else {
+            first_fit(free_regions(from, top), from, top, size, align)
+        };
+        let Some(at) = found else { break };
+        // SAFETY: concrete address found free by our walk; explicit address avoids kernel bit search.
+        let got = unsafe {
+            VirtualAlloc2(
+                GetCurrentProcess(),
+                at as *const c_void,
+                size,
+                kind,
+                protect,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if !got.is_null() {
+            return got;
+        }
+        if top_down {
+            let Some(below) = at.saturating_add(size).checked_sub(step + 1) else {
+                break;
+            };
+            top = below;
+        } else {
+            from = at.saturating_add(step);
+        }
+    }
+    // SAFETY: sets thread-local last error cleanly.
+    unsafe { SetLastError(ERROR_NOT_ENOUGH_MEMORY) };
+    std::ptr::null_mut()
+}
+
 /// Reserves [`TITLE_SPARE`] (address space only); call it first thing.
 pub fn reserve_title_spare() {
-    const MEM_TOP_DOWN: u32 = 0x10_0000;
     let mb = std::env::var("REDHEX_TITLE_SPARE_MB")
         .ok()
         .and_then(|v| v.trim().parse::<usize>().ok())
@@ -231,26 +372,30 @@ pub fn reserve_title_spare() {
         return;
     }
     let (lowest, highest) = address_range(0);
-    let mut requirements = MEM_ADDRESS_REQUIREMENTS {
-        LowestStartingAddress: lowest as *mut c_void,
-        HighestEndingAddress: highest as *mut c_void,
-        Alignment: 0,
-    };
-    let mut parameter = MEM_EXTENDED_PARAMETER::default();
-    parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements as u64;
-    parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
-    // SAFETY: a fresh reservation; the parameter points at `requirements`,
-    // which outlives the call.
-    let at = unsafe {
-        VirtualAlloc2(
-            GetCurrentProcess(),
-            std::ptr::null(),
-            mb << 20,
-            MEM_RESERVE | MEM_TOP_DOWN,
-            PAGE_NOACCESS,
-            &mut parameter,
-            1,
-        )
+    let at = if own_search() {
+        reserve_in_window(lowest, highest, mb << 20, 0, MEM_RESERVE | MEM_TOP_DOWN_FLAG, PAGE_NOACCESS)
+    } else {
+        let mut requirements = MEM_ADDRESS_REQUIREMENTS {
+            LowestStartingAddress: lowest as *mut c_void,
+            HighestEndingAddress: highest as *mut c_void,
+            Alignment: 0,
+        };
+        let mut parameter = MEM_EXTENDED_PARAMETER::default();
+        parameter.Anonymous1._bitfield = MemExtendedParameterAddressRequirements as u64;
+        parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
+        // SAFETY: a fresh reservation; the parameter points at `requirements`,
+        // which outlives the call.
+        unsafe {
+            VirtualAlloc2(
+                GetCurrentProcess(),
+                std::ptr::null(),
+                mb << 20,
+                MEM_RESERVE | MEM_TOP_DOWN_FLAG,
+                PAGE_NOACCESS,
+                &mut parameter,
+                1,
+            )
+        }
     };
     if at.is_null() {
         tracing::warn!(mb, error = %std::io::Error::last_os_error(), "title spare not reserved");
@@ -334,6 +479,11 @@ fn refuse_for_test(size: usize) -> bool {
     refuse_armed(size, at_least, &DONE)
 }
 
+pub(crate) fn should_log_large_reservation(size: usize, kind: u32) -> bool {
+    const ONE_GIB: usize = 1024 * MIB;
+    size >= ONE_GIB && (kind & MEM_RESERVE != 0)
+}
+
 pub extern "system" fn XMemVirtualAlloc(
     base: *mut c_void,
     size: usize,
@@ -391,28 +541,35 @@ pub extern "system" fn XMemVirtualAlloc(
             kind |= MEM_WRITE_WATCH;
         }
     }
-    // SAFETY: the title's own arguments, cleaned of console bits; the
-    // parameter points at `requirements`, which outlives the call.
-    let allocate = |parameter: &mut MEM_EXTENDED_PARAMETER| unsafe {
-        VirtualAlloc2(
-            GetCurrentProcess(),
-            base,
-            size,
-            kind,
-            protect,
-            if constrained {
-                parameter
-            } else {
-                std::ptr::null_mut()
-            },
-            constrained.into(),
-        )
+    let allocate = |parameter: &mut MEM_EXTENDED_PARAMETER| {
+        if constrained && own_search() {
+            reserve_in_window(lowest, highest, size, requirements.Alignment, kind, protect)
+        } else {
+            // SAFETY: the title's own arguments, cleaned of console bits; the
+            // parameter points at `requirements`, which outlives the call.
+            unsafe {
+                VirtualAlloc2(
+                    GetCurrentProcess(),
+                    base,
+                    size,
+                    kind,
+                    protect,
+                    if constrained {
+                        parameter
+                    } else {
+                        std::ptr::null_mut()
+                    },
+                    constrained.into(),
+                )
+            }
+        }
     };
     let mut at = if constrained && refuse_for_test(size) {
         std::ptr::null_mut()
     } else {
         allocate(&mut parameter)
     };
+    let mut from_spare = false;
     // A 32-bit request that found no room below 4 GiB: the guards there
     // make way for it.
     if at.is_null() && constrained && highest < FOUR_GIB {
@@ -426,6 +583,7 @@ pub extern "system" fn XMemVirtualAlloc(
         let spare = release_title_spare();
         if spare {
             at = allocate(&mut parameter);
+            from_spare = !at.is_null();
         }
         tracing::warn!(
             size,
@@ -452,6 +610,17 @@ pub extern "system" fn XMemVirtualAlloc(
                 "XMemVirtualAlloc refused"
             );
         }
+    }
+    if !at.is_null() && should_log_large_reservation(size, kind) {
+        tracing::info!(
+            size,
+            mb = size >> 20,
+            kind = format_args!("{kind:#x}"),
+            flags = format_args!("{flags:#x}"),
+            at = format_args!("{at:p}"),
+            from_spare,
+            "XMemVirtualAlloc reserved >= 1 GiB"
+        );
     }
     if base.is_null() {
         tracing::debug!(
@@ -897,12 +1066,17 @@ impl Shown {
 
     /// Where the title sees the page at `slice`: addresses and bytes.
     fn at(&self, slice: &Slice) -> Vec<(usize, usize)> {
-        let section = Arc::as_ptr(&slice.section) as usize;
+        self.at_index(Arc::as_ptr(&slice.section) as usize, slice.index)
+    }
+
+    /// Where the title sees the page `index` of `section` (by its address, as
+    /// [`Arc::as_ptr`] gives it): addresses and bytes.
+    fn at_index(&self, section: usize, index: usize) -> Vec<(usize, usize)> {
         let mut out: Vec<(usize, usize)> =
-            self.pages.get(&(section, slice.index)).into_iter().flatten().map(|&at| (at, PAGE)).collect();
-        for &(base, len, of, index) in &self.long {
-            if of == section && (index..index + len / PAGE).contains(&slice.index) {
-                out.push((base + (slice.index - index) * PAGE, PAGE));
+            self.pages.get(&(section, index)).into_iter().flatten().map(|&at| (at, PAGE)).collect();
+        for &(base, len, of, first) in &self.long {
+            if of == section && (first..first + len / PAGE).contains(&index) {
+                out.push((base + (index - first) * PAGE, PAGE));
             }
         }
         out
@@ -1407,6 +1581,13 @@ pub(crate) struct PageWindow {
     view: Window,
     within: usize,
     len: usize,
+    /// The run's section and first page index, as [`page_window`] looked
+    /// them up: [`PageWindow::notify_written`] asks [`SHOWN`] about these
+    /// pages alone, without the page table again.
+    section: Arc<Section>,
+    first_index: usize,
+    /// The run's length in pages.
+    count: usize,
 }
 
 enum Window {
@@ -1425,6 +1606,44 @@ impl PageWindow {
             Window::Kept(at, _) => unsafe { std::slice::from_raw_parts_mut((*at + within) as *mut u8, len) },
             Window::Own(view) => &mut view.bytes()[within..within + len],
         }
+    }
+
+    /// DirectStorage has put bytes `[offset, offset + len)` of the pages
+    /// this window is on into memory: the GPU side is told where the title
+    /// sees them, as [`pages_written`] does, but the run was looked up
+    /// when the window was made ([`page_window`]), so the page table is
+    /// not locked again (DirectStorage writes from 24 workers).
+    pub(crate) fn notify_written(&self, offset: usize, len: usize) {
+        if len == 0 {
+            return;
+        }
+        noticed(&self.shown(offset, len));
+    }
+
+    /// The title addresses that show bytes `[offset, offset + len)` of
+    /// this window's run, byte for byte, as [`shown_at`] gives them: a
+    /// look at [`SHOWN`] alone, the run's slices already in hand.
+    fn shown(&self, offset: usize, len: usize) -> Vec<(usize, usize)> {
+        let Some(end) = offset.checked_add(len) else {
+            return Vec::new();
+        };
+        let first = offset / PAGE;
+        let touched = end.div_ceil(PAGE) - first;
+        let section = Arc::as_ptr(&self.section) as usize;
+        let shown = SHOWN.read().unwrap_or_else(|e| e.into_inner());
+        let mut pieces: Vec<(usize, usize)> = Vec::new();
+        for k in 0..self.count.min(touched) {
+            // The bytes of this page that the write covers.
+            let lo = if k == 0 { offset % PAGE } else { 0 };
+            let hi = (end - (first + k) * PAGE).min(PAGE);
+            pieces.extend(
+                shown
+                    .at_index(section, self.first_index + k)
+                    .into_iter()
+                    .map(|(at, _)| (at + lo, hi - lo)),
+            );
+        }
+        merged(pieces)
     }
 }
 
@@ -1446,6 +1665,9 @@ pub(crate) fn page_window(pages: &[usize], offset: usize, len: usize) -> Option<
         view,
         within: offset % PAGE,
         len,
+        section: slice.section.clone(),
+        first_index: slice.index,
+        count: *n,
     })
 }
 
@@ -1479,6 +1701,11 @@ pub(crate) fn shown_at(pages: &[usize], offset: usize, len: usize) -> Vec<(usize
             pieces.extend(shown.at(slice).into_iter().map(|(at, _)| (at + lo, hi - lo)));
         }
     }
+    merged(pieces)
+}
+
+/// Sorts (address, bytes) pieces and joins those that touch, byte for byte.
+fn merged(mut pieces: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
     pieces.sort_unstable();
     let mut runs: Vec<(usize, usize)> = Vec::new();
     for (at, bytes) in pieces {
@@ -1488,6 +1715,18 @@ pub(crate) fn shown_at(pages: &[usize], offset: usize, len: usize) -> Vec<(usize
         }
     }
     runs
+}
+
+/// Tells the GPU side of writes at the runs of title addresses
+/// [`shown_at`] gives, as [`pages_written`] does.
+fn noticed(at: &[(usize, usize)]) {
+    for &(at, bytes) in at {
+        if stream_notice() {
+            redhex_gpu::kernel_will_write(at, bytes);
+        } else {
+            redhex_gpu::title_memory_written(at, bytes, true);
+        }
+    }
 }
 
 /// DirectStorage has put bytes `[offset, offset + len)` of `pages` into
@@ -1501,13 +1740,7 @@ pub(crate) fn pages_written(pages: &[usize], offset: usize, len: usize) {
     if len == 0 {
         return;
     }
-    for (at, bytes) in shown_at(pages, offset, len) {
-        if stream_notice() {
-            redhex_gpu::kernel_will_write(at, bytes);
-        } else {
-            redhex_gpu::title_memory_written(at, bytes, true);
-        }
-    }
+    noticed(&shown_at(pages, offset, len));
 }
 
 /// What the title's mapping calls cost since the last asking, for the
@@ -3268,6 +3501,41 @@ mod tests {
     }
 
     #[test]
+    fn page_window_notice_matches_the_page_table() {
+        let (a, b) = (allocate(3), allocate(1));
+        let at = XMemVirtualAlloc(std::ptr::null_mut(), 4 * PAGE, MEM_RESERVE | PAGES_64K, 0, PAGE_READWRITE);
+        assert!(!at.is_null());
+        assert_eq!(XMemMapPhysicalPages(at, 3, a.as_ptr()), at);
+        let second = at.wrapping_byte_add(PAGE);
+        assert_eq!(XMemMapPhysicalPages(second, 1, b.as_ptr()), second);
+        // The window's notice names the same bytes `shown_at` does, from the
+        // run it looked up itself: whole pages, part of one, across two.
+        for (pages, offset, len) in [
+            (&a[..], 0, PAGE),
+            (&a[..], 0x4000, 0x3000),
+            (&a[..], PAGE + 1, PAGE),
+            (&a[..], 0, 3 * PAGE),
+            (&a[2..], 3, PAGE - 3),
+            (&b[..], 0, PAGE),
+        ] {
+            let window = page_window(pages, offset, len).expect("one run");
+            assert_eq!(window.shown(offset, len), shown_at(pages, offset, len), "{offset:#x}+{len:#x}");
+            // Dispatching is as `pages_written`'s (and counted by the GPU
+            // side, not readable here): the call must not panic.
+            window.notify_written(offset, len);
+        }
+        for map in [at, second] {
+            assert_eq!(XMemMapPhysicalPages(map, 1, std::ptr::null()), map);
+        }
+        // Mapped nowhere: no bytes are shown, and the window says so.
+        let window = page_window(&b[..], 0, PAGE).expect("one run");
+        assert!(window.shown(0, PAGE).is_empty(), "mapped nowhere");
+        window.notify_written(0, PAGE);
+        assert_eq!(XMemFreePhysicalPages(3, a.as_ptr()), 1);
+        assert_eq!(XMemFreePhysicalPages(1, b.as_ptr()), 1);
+    }
+
+    #[test]
     fn page_windows_cover_one_run_in_place() {
         let (a, b) = (allocate(3), allocate(1));
         let mut window = page_window(&a, PAGE + 3, PAGE).expect("one run");
@@ -3574,4 +3842,151 @@ pub mod low_guards {
             }
         }
     }
+
+    #[test]
+    fn own_search_window_walk_fits_top_down_and_refuses_when_full() {
+        use crate::modules::xmem::{MIB, first_fit, last_fit, parse_own_search};
+        assert!(parse_own_search(None, false));
+        assert!(!parse_own_search(None, true));
+        assert!(!parse_own_search(Some("0"), false));
+        assert!(parse_own_search(Some("1"), true));
+
+        const M2: usize = 2 * MIB;
+        let regions = [(0x1_0000_0000usize, 8 * M2, true)];
+        assert_eq!(first_fit(regions, 0x1_0000_0000, 0x1_01ff_ffff, M2, M2), Some(0x1_0000_0000));
+        assert_eq!(last_fit(regions, 0x1_0000_0000, 0x1_01ff_ffff, M2, M2), Some(0x1_00e0_0000));
+
+        let (lowest, highest) = super::address_range(0);
+        let low = super::reserve_in_window(lowest, highest, M2, M2, MEM_RESERVE, PAGE_NOACCESS);
+        let high = super::reserve_in_window(
+            lowest,
+            highest,
+            M2,
+            M2,
+            MEM_RESERVE | super::MEM_TOP_DOWN_FLAG,
+            PAGE_NOACCESS,
+        );
+        assert!(!low.is_null() && !high.is_null());
+        assert!(high as usize > low as usize);
+        assert_eq!((low as usize) % M2, 0);
+        assert_eq!((high as usize) % M2, 0);
+        // A tight occupied sub-window is refused cleanly with ERROR_NOT_ENOUGH_MEMORY.
+        let full = super::reserve_in_window(
+            low as usize,
+            (low as usize) + M2 - 1,
+            super::WINDOW_GRANULARITY,
+            super::WINDOW_GRANULARITY,
+            MEM_RESERVE,
+            PAGE_NOACCESS,
+        );
+        assert!(full.is_null());
+        unsafe {
+            VirtualFree(low, 0, MEM_RELEASE);
+            VirtualFree(high, 0, MEM_RELEASE);
+        }
+    }
+
+    #[test]
+    fn logs_title_reservations_one_gib_and_above() {
+        use crate::modules::xmem::{MIB, should_log_large_reservation};
+        use windows_sys::Win32::System::Memory::MEM_COMMIT;
+        const GIB: usize = 1024 * MIB;
+        assert!(!should_log_large_reservation(GIB - 1, MEM_RESERVE));
+        assert!(!should_log_large_reservation(GIB, MEM_COMMIT));
+        assert!(should_log_large_reservation(GIB, MEM_RESERVE));
+        assert!(should_log_large_reservation(4 * GIB, MEM_RESERVE | MEM_COMMIT));
+    }
+}
+
+/// The window search of `first_fit` and `last_fit` against a walk of every
+/// 64 KiB granule, over 4,096 synthetic intervals (no system memory is
+/// touched). Both must find the same places. Ignored by default; run it
+/// with `cargo test -p redhex-hle --release --lib xmem::bench_window_walk --
+/// --ignored --nocapture --test-threads=1`. Prints one `BENCH suite=xmem` line.
+#[cfg(test)]
+#[test]
+#[ignore = "benchmark"]
+fn bench_window_walk() {
+    use std::hint::black_box;
+    use std::time::Instant;
+    const G: usize = WINDOW_GRANULARITY;
+    const BASE: usize = 0x1_0000_0000;
+    // Alternating used and free intervals of 1 to 64 granules.
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let mut regions = Vec::with_capacity(4096);
+    let mut at = BASE;
+    for i in 0..4096 {
+        let len = G * (1 + (next() % 64) as usize);
+        regions.push((at, len, i % 2 == 1));
+        at += len;
+    }
+    let highest = at - 1;
+    let asks: Vec<(usize, usize, usize, bool)> = (0..512)
+        .map(|_| {
+            let size = G * (1 + (next() % 40) as usize);
+            let align = G << (next() % 3);
+            let from = BASE + G * (next() % 4096) as usize;
+            (from, size, align, next() % 2 == 0)
+        })
+        .collect();
+    // The walk: every aligned start, granule by granule.
+    let free_at = |addr: usize| {
+        let i = regions.partition_point(|r| r.0 + r.1 <= addr);
+        regions.get(i).is_some_and(|r| addr >= r.0 && r.2)
+    };
+    let walk = |from: usize, size: usize, align: usize, top: bool| -> Option<usize> {
+        let align = align.max(G).next_power_of_two();
+        let fits = |s: usize| s + size - 1 <= highest && (s..s + size).step_by(G).all(free_at);
+        let first = from.next_multiple_of(align);
+        let starts = (first..=highest.saturating_sub(size - 1)).step_by(align);
+        if top { starts.filter(|&s| fits(s)).last() } else { starts.into_iter().find(|&s| fits(s)) }
+    };
+    let search = |from: usize, size: usize, align: usize, top: bool| {
+        if top {
+            last_fit(regions.iter().copied(), from, highest, size, align)
+        } else {
+            first_fit(regions.iter().copied(), from, highest, size, align)
+        }
+    };
+    // Correctness first, on a slice of the asks (the walk is slow).
+    let checked = &asks[..32];
+    let same = checked.iter().all(|&(f, s, a, t)| walk(f, s, a, t) == search(f, s, a, t));
+    let time = |by_walk: bool| {
+        let start = Instant::now();
+        for &(f, s, a, t) in checked {
+            black_box(if by_walk { walk(f, s, a, t) } else { search(f, s, a, t) });
+        }
+        start.elapsed().as_secs_f64() * 1e3
+    };
+    let (mut base, mut cand) = (Vec::new(), Vec::new());
+    for run in 0..11 {
+        for by_walk in [run % 2 == 0, run % 2 == 1] {
+            let ms = time(by_walk);
+            // Two warm-up runs.
+            if run >= 2 {
+                if by_walk { base.push(ms) } else { cand.push(ms) }
+            }
+        }
+    }
+    // The whole set through the search: it must answer every ask.
+    let answered = asks.iter().filter(|&&(f, s, a, t)| search(f, s, a, t).is_some()).count();
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let spread = |v: &[f64], m: f64| (v[v.len() - 1] - v[0]) / m * 100.0;
+    let (b, c) = (median(&mut base), median(&mut cand));
+    let s = spread(&base, b).max(spread(&cand, c));
+    println!("  4,096 intervals, 32 asks checked: same places {same}; {answered} of 512 asks placed");
+    println!(
+        "BENCH suite=xmem name=window_walk kind=cpu baseline={b:.4} candidate={c:.4} unit=ms delta_pct={:+.2} spread_pct={s:.2} ok={same} note=granule_walk_vs_first_last_fit",
+        (c - b) / b * 100.0
+    );
+    assert!(same, "the window search and the granule walk disagree");
 }

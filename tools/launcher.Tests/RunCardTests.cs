@@ -239,6 +239,29 @@ public class RunCardTests : IDisposable
     }
 
     [Fact]
+    public void The_card_records_customizer_flag_and_overrides_diff()
+    {
+        var folder = RunCardWriter.CreateRunFolder(_root, "id-custom");
+        var card = SampleCard(folder) with
+        {
+            Customized = true,
+            CustomOverridesDiff = new Dictionary<string, string>
+            {
+                ["REDHEX_THIN_THREADS"] = "2",
+                ["REDHEX_GAME_DIR"] = @"C:\Users\RealPerson\Games\Sample"
+            }
+        };
+
+        var path = RunCardWriter.Write(card);
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        var launch = doc.RootElement.GetProperty("launch");
+        Assert.True(launch.GetProperty("customized").GetBoolean());
+        var overrides = launch.GetProperty("custom_overrides");
+        Assert.Equal("2", overrides.GetProperty("REDHEX_THIN_THREADS").GetString());
+        Assert.Equal(@"C:\Users\<USER>\Games\Sample", overrides.GetProperty("REDHEX_GAME_DIR").GetString());
+    }
+
+    [Fact]
     public void The_launcher_version_is_not_blank()
     {
         Assert.False(string.IsNullOrWhiteSpace(RunCardWriter.LauncherVersion()));

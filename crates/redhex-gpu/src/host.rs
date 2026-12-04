@@ -377,8 +377,10 @@ pub(crate) fn vram_keep(budget: u64, used: u64) -> (u64, u64) {
         return (IDLE_MS, u64::MAX);
     }
     let share = |percent: u64| budget / 100 * percent;
-    // `REDHEX_TEXTURE_KEEP_PERCENT=<p>` (40 to 85; unset: 85) moves all three
-    // lines down together. Every MB the card holds is also a MB of the PC's
+    // Legacy rule only (`REDHEX_VRAM_MODE=legacy`): the default path is
+    // `residency::vram_keep`, whose line comes from the VRAM tier and accepts
+    // 40 to 95. Here `REDHEX_TEXTURE_KEEP_PERCENT=<p>` (40 to 85; unset: 85)
+    // moves all three lines down together. Every MB the card holds is also a MB of the PC's
     // commit charge, so on PCs whose page file is small the cache's line is
     // commit headroom (#333: at 75 % on an RTX 3090, ~2 GB less commit).
     let k = keep_percent();
@@ -468,6 +470,39 @@ fn wait_resident_buffers() -> bool {
 /// Whether a `REDHEX_WAIT_RESIDENT` setting leaves buffers waiting.
 fn buffers_wait(setting: Option<&str>) -> bool {
     setting.is_none_or(|v| v.trim() != "textures")
+}
+
+/// `CreateCommittedResource` for a buffer of ours: with
+/// `D3D12_RESOURCE_FLAG_USE_TIGHT_ALIGNMENT` where `REDHEX_TIGHT_ALIGNMENT=1`
+/// and the card allow it and the buffer is eligible
+/// ([`crate::pool::tight_buffer`]: 4 KiB a committed buffer instead of 64 KiB),
+/// as given otherwise. A tight creation the runtime or driver refuses is made
+/// again as given, and no later buffer asks again, so the switch never costs
+/// a buffer.
+fn committed_buffer(
+    device: &ID3D12Device,
+    heap: &D3D12_HEAP_PROPERTIES,
+    heap_flags: D3D12_HEAP_FLAGS,
+    desc: &D3D12_RESOURCE_DESC,
+    state: D3D12_RESOURCE_STATES,
+    out: &mut Option<ID3D12Resource>,
+) -> windows::core::Result<()> {
+    static REFUSED: AtomicBool = AtomicBool::new(false);
+    if !REFUSED.load(Ordering::Relaxed)
+        && let Some(tight) = crate::pool::tight_buffer(device, desc, heap_flags)
+    {
+        // SAFETY: plain creation from valid descriptions.
+        let made = unsafe { device.CreateCommittedResource(heap, heap_flags, &tight, state, None, out) };
+        if made.is_ok() && out.is_some() {
+            return made;
+        }
+        if !REFUSED.swap(true, Ordering::Relaxed) {
+            tracing::warn!(error = ?made.err(), "a tight-aligned buffer was refused; buffers are made as before");
+        }
+        *out = None;
+    }
+    // SAFETY: plain creation from valid descriptions.
+    unsafe { device.CreateCommittedResource(heap, heap_flags, desc, state, None, out) }
 }
 
 /// [`not_resident`] for plain buffers.
@@ -860,6 +895,7 @@ fn sweep() {
         s_budget > 0 && u128::from(s_used) * 100 >= u128::from(s_budget) * 70
     });
     let host_pressure = crate::residency::refresh() || shared_pressure;
+    crate::feedback::tick();
     if host_pressure {
         // Not to zero: what in-flight lists use comes back next frame, and
         // making it anew was ~330 committed buffers a second for as long as
@@ -1551,6 +1587,12 @@ fn create() -> windows::core::Result<Host> {
             // (RDNA has waves of 32 and 64, the vendor's older cards of 64 alone.)
             let amd = crate::indirect::amd(&device);
             redhex_shader::emit::set_host_rdna(amd && o1.WaveLaneCountMin == 32 && o1.WaveLaneCountMax == 64);
+        }
+        // the newest shader model the device runs (up to 6.8): SM 6.8 gets compute shaders that
+        // need no particular wave size a wave size range (`REDHEX_WAVE_RANGE`)
+        if let Ok(sm) = redhex_shader::emit::host::highest_shader_model(&device, D3D_SHADER_MODEL_6_8) {
+            tracing::info!(sm = format_args!("{:#x}", sm.0), "host shader model");
+            redhex_shader::emit::set_host_shader_model(sm.0 as u32);
         }
         let messages = debug
             .then(|| device.cast::<ID3D12InfoQueue>().ok())
@@ -2592,14 +2634,64 @@ struct Scratch {
     chunks: Vec<(Chunk, u64)>,
     current: usize,
     used: u64,
+    /// With `REDHEX_CONST_RING_UPLOAD=1` ([`crate::constring`]): the tickets
+    /// of the ring blocks the list holds, given back at its reset, and the
+    /// block constants are cut from now.
+    ring: Vec<u64>,
+    ring_block: Option<RingBlock>,
 }
 
-// SAFETY: the chunk pointers are persistent mappings of upload buffers.
+/// A block of the constant ring a list cuts its constants from: the ring's
+/// buffer and its GPU address and CPU mapping (both of its start), the
+/// block's offset in it and bytes, and the bytes used.
+struct RingBlock {
+    buffer: ID3D12Resource,
+    gpu: u64,
+    cpu: usize,
+    offset: u64,
+    len: u64,
+    used: u64,
+}
+
+// SAFETY: the chunk pointers are persistent mappings of upload buffers (the
+// ring block's of a buffer in the card's memory the CPU maps).
 unsafe impl Send for Scratch {}
 
 impl Drop for Scratch {
     fn drop(&mut self) {
         give_chunks(std::mem::take(&mut self.chunks));
+        if !self.ring.is_empty() {
+            crate::constring::give(std::mem::take(&mut self.ring));
+        }
+    }
+}
+
+impl Scratch {
+    /// `len` bytes of the constant ring (256-byte aligned) for the list:
+    /// cut from its block, or from a new one; `None` when the ring is off,
+    /// not there or full (the caller takes scratch as before).
+    fn ring_cut(&mut self, host: &Host, len: u64) -> Option<(ID3D12Resource, u64, u64, *mut u8)> {
+        let len = len.max(1).next_multiple_of(crate::constring::ALIGN);
+        if self.ring_block.as_ref().is_none_or(|b| b.used + len > b.len) {
+            let (buffer, taken, gpu, cpu) = crate::constring::take_block(host, len)?;
+            self.ring.push(taken.ticket);
+            self.ring_block = Some(RingBlock { buffer, gpu, cpu, offset: taken.offset, len: taken.len, used: 0 });
+        }
+        let block = self.ring_block.as_mut()?;
+        // As scratch: the buffer's GPU address and the offset in the buffer.
+        let at = block.offset + block.used;
+        block.used += len;
+        crate::constring::STATS[1].fetch_add(1, Ordering::Relaxed);
+        crate::constring::STATS[2].fetch_add(len, Ordering::Relaxed);
+        Some((block.buffer.clone(), block.gpu, at, (block.cpu + at as usize) as *mut u8))
+    }
+
+    /// The list was reset: its submissions ran, its ring blocks come back.
+    fn ring_back(&mut self) {
+        self.ring_block = None;
+        if !self.ring.is_empty() {
+            crate::constring::give(std::mem::take(&mut self.ring));
+        }
     }
 }
 
@@ -3592,6 +3684,12 @@ static LINE_LANDED: std::sync::Condvar = std::sync::Condvar::new();
 /// fetch sent with the count at N ran behind sends 1..N and ahead of every
 /// later one.
 static QUEUE_ORDER: Mutex<u64> = Mutex::new(0);
+
+/// [`QUEUE_ORDER`]'s lock, for work of other modules sent to the queue
+/// (texture read feedback's copy).
+pub(crate) fn queue_order() -> std::sync::MutexGuard<'static, u64> {
+    QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// The highest number of a send whose list is really on the drawing queue
 /// ([`QUEUE_ORDER`]): written by `Host::card_record`, after its list was given
@@ -4933,6 +5031,7 @@ fn late_line(frames: f64) {
     card_steps::log(frames);
     crate::port::log(frames);
     crate::port_cbv::log(frames);
+    crate::constring::log(frames);
     crate::watch::port_guard_line(frames);
     crate::port_journal::line(frames);
     crate::picked::log(frames);
@@ -5824,7 +5923,10 @@ impl Host {
                     // Every copy first, then one barrier call, then every
                     // pass: a wait between each copy and its pass had the
                     // card do them one after the other.
-                    let mut sent = Vec::new();
+                    // Legacy or enhanced as the whole list is
+                    // (`REDHEX_ENHANCED_BARRIERS=1`), as the looks' and the
+                    // sends' barriers on the same buffers.
+                    let mut sent = crate::enhanced::Group::for_list(list);
                     let mut transitioned = Vec::new();
                     if let Some(own) = &own {
                         // With `upq`: the submission's own memory (the PC's)
@@ -5877,17 +5979,22 @@ impl Host {
                             let raw = shadow.buffer.as_raw();
                             if !transitioned.contains(&raw) {
                                 transitioned.push(raw);
-                                sent.push(transition(
-                                    &shadow.buffer,
-                                    D3D12_RESOURCE_STATE_COPY_DEST,
-                                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                                ));
+                                sent.push(
+                                    || {
+                                        transition(
+                                            &shadow.buffer,
+                                            D3D12_RESOURCE_STATE_COPY_DEST,
+                                            D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                        )
+                                    },
+                                    || crate::enhanced::copy_dst_to_shader_read(&shadow.buffer),
+                                );
                             }
                         }
                     }
                     if !sent.is_empty() {
                         crate::phase2_prof::inc(crate::phase2_prof::c::COM_BARRIER);
-                        list.ResourceBarrier(&sent);
+                        sent.emit(list);
                     }
                     {
                         let _p2_hash = crate::phase2_prof::span(crate::phase2_prof::t::CB_HASH);
@@ -8572,6 +8679,7 @@ impl HostList {
         {
             let mut scratch = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
             (scratch.current, scratch.used) = (0, 0);
+            scratch.ring_back();
             // Every submission of the list has run: nothing reads its
             // scratch memory any more, and the next list to ask takes it.
             if scratch_pool() {
@@ -9404,6 +9512,14 @@ impl HostList {
     pub(crate) fn scratch_cbv(&self, len: u64) -> Option<(ID3D12Resource, u64, u64, *mut u8)> {
         if crate::tally::on() {
             crate::tally::used(std::panic::Location::caller(), len);
+        }
+        // With `REDHEX_CONST_RING_UPLOAD=1`: the constant ring in the card's
+        // memory ([`crate::constring`]); its CPU side is only written.
+        if crate::constring::on()
+            && let Some(host) = host()
+            && let Some(cut) = self.scratch.lock().unwrap_or_else(|e| e.into_inner()).ring_cut(host, len)
+        {
+            return Some(cut);
         }
         self.scratch_at(len)
     }
@@ -11409,17 +11525,14 @@ impl Host {
             ..Default::default()
         };
         let mut buffer: Option<ID3D12Resource> = None;
-        // SAFETY: plain creation of a read-back buffer.
-        let made = unsafe {
-            self.device.CreateCommittedResource(
-                &heap,
-                D3D12_HEAP_FLAG_NONE,
-                &desc,
-                D3D12_RESOURCE_STATE_COPY_DEST,
-                None,
-                &mut buffer,
-            )
-        };
+        let made = committed_buffer(
+            &self.device,
+            &heap,
+            D3D12_HEAP_FLAG_NONE,
+            &desc,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            &mut buffer,
+        );
         match made {
             Ok(()) => buffer,
             Err(e) => {
@@ -11457,15 +11570,7 @@ impl Host {
         let mut data = std::ptr::null_mut();
         // SAFETY: plain creation and mapping of an upload buffer.
         let made = unsafe {
-            self.device
-                .CreateCommittedResource(
-                    &heap,
-                    not_resident_buffer(),
-                    &desc,
-                    D3D12_RESOURCE_STATE_GENERIC_READ,
-                    None,
-                    &mut buffer,
-                )
+            committed_buffer(&self.device, &heap, not_resident_buffer(), &desc, D3D12_RESOURCE_STATE_GENERIC_READ, &mut buffer)
                 .and_then(|()| {
                     let b = buffer.as_ref().ok_or_else(windows::core::Error::empty)?;
                     resident_buffer(&self.device, b)?;
@@ -11514,6 +11619,64 @@ fn allow_tearing_asked() -> bool {
     *ON.get_or_init(|| std::env::var_os("REDHEX_ALLOW_TEARING").is_some_and(|v| v == "1"))
 }
 
+/// `REDHEX_WAITABLE_SWAPCHAIN`: `1`, `2` or `3` makes our own swap chain
+/// (not frame generation's proxy) with
+/// `DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT` and that many frames
+/// of `SetMaximumFrameLatency`, and the presenting thread waits on its
+/// latency object before it uses a back buffer: the title's next frame starts
+/// no more than that many frames ahead of the screen. Unset or anything
+/// else: off, as before.
+fn waitable_latency() -> Option<u32> {
+    static MODE: OnceLock<Option<u32>> = OnceLock::new();
+    *MODE.get_or_init(|| latency_of(std::env::var("REDHEX_WAITABLE_SWAPCHAIN").ok().as_deref()))
+}
+
+/// The frame latency a `REDHEX_WAITABLE_SWAPCHAIN` setting asks for.
+fn latency_of(setting: Option<&str>) -> Option<u32> {
+    match setting.map(str::trim) {
+        Some("1") => Some(1),
+        Some("2") => Some(2),
+        Some("3") => Some(3),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod waitable_tests {
+    #[test]
+    fn the_latency_object_is_off_unless_one_to_three_frames() {
+        for (setting, latency) in [(None, None), (Some("0"), None), (Some("1"), Some(1)), (Some(" 2 "), Some(2)), (Some("3"), Some(3)), (Some("4"), None), (Some("yes"), None)] {
+            assert_eq!(super::latency_of(setting), latency, "{setting:?}");
+        }
+    }
+}
+
+/// A swap chain's frame-latency object ([`waitable_latency`]), closed with it.
+struct Waitable(HANDLE);
+
+// SAFETY: a kernel handle, waited on by the presenting thread only.
+unsafe impl Send for Waitable {}
+
+impl Waitable {
+    /// Waits until the swap chain takes another frame, at most 100 ms (a
+    /// wait never stops presenting for good); counted for the debug page.
+    fn wait(&self) {
+        let started = std::time::Instant::now();
+        // SAFETY: our live handle.
+        unsafe { WaitForSingleObject(self.0, 100) };
+        crate::rhi_stats::LATENCY_WAIT_US.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+    }
+}
+
+impl Drop for Waitable {
+    fn drop(&mut self) {
+        // SAFETY: our handle, closed once.
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
 fn vsync_asked() -> Option<bool> {
     static MODE: OnceLock<Option<bool>> = OnceLock::new();
     *MODE.get_or_init(|| match std::env::var("REDHEX_VSYNC").ok().as_deref() {
@@ -11558,6 +11721,8 @@ struct Presenter {
     /// AMD frame generation, when on: `swap_chain` is then its proxy
     /// (`crate::framegen`).
     framegen: Option<crate::framegen::Presentation>,
+    /// With [`waitable_latency`] (our own swap chain only): its latency object.
+    waitable: Option<Waitable>,
 }
 
 /// The frame rate, shown in the window's caption every second and logged
@@ -11850,7 +12015,7 @@ impl Meter {
             });
             let wc_sample = crate::wc::take(frames);
             crate::census::arm();
-            let dropped = crate::draw::take_dropped() as f64 / frames;
+            let dropped = crate::draw::take_dropped_and_log(frames) as f64 / frames;
             let indirect = crate::list::take_indirect() as f64 / frames;
             let mesh_largest = MESH_GROUPS[0].swap(0, Ordering::Relaxed);
             let mesh_groups = MESH_GROUPS[1].swap(0, Ordering::Relaxed) as f64 / frames;
@@ -12022,6 +12187,18 @@ impl Meter {
                     crate::resource::REDUCED_COUNTS[1].load(Ordering::Relaxed),
                     crate::resource::REDUCED_COUNTS[2].load(Ordering::Relaxed)
                 );
+                {
+                    let n = crate::draw::NOT_REDUCED.each_ref().map(|c| c.load(Ordering::Relaxed));
+                    tracing::info!(
+                        "tries refused for want of room and left black, by why not made blurry, since start: off={} not_placed={} not_2d={} frame_cap={} no_texture={} has_copy={}",
+                        n[0],
+                        n[1],
+                        n[2],
+                        n[3],
+                        n[4],
+                        n[5]
+                    );
+                }
                 tracing::info!("textures shown, since the start (crate::texlate): {}", crate::texlate::line());
                 if let Some(line) = crate::texstore::line() {
                     tracing::info!("{line}");
@@ -12267,6 +12444,11 @@ impl Host {
         }
         let state_u32 = state;
         let p = presenter.as_mut()?;
+        // `REDHEX_WAITABLE_SWAPCHAIN`: a back buffer is used once the swap
+        // chain takes another frame.
+        if let Some(waitable) = &p.waitable {
+            waitable.wait();
+        }
         if planes.is_some() && p.composer.is_none() {
             match crate::compose::Composer::new(self, format) {
                 Ok(c) => p.composer = Some(c),
@@ -12283,11 +12465,15 @@ impl Host {
             }
             // Presents sent ahead hold back buffers until they have run.
             settle_now(WHY_SYNC);
-            let flags = if p.tearing {
+            let mut flags = if p.tearing {
                 DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING
             } else {
                 DXGI_SWAP_CHAIN_FLAG(0)
             };
+            // The flag a swap chain was made with must stay on it.
+            if p.waitable.is_some() {
+                flags |= DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+            }
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
                 p.swap_chain
@@ -12608,14 +12794,55 @@ impl Host {
                         })
                 })
                 .flatten();
+            let mut waitable = None;
             let (swap_chain, framegen) = match fg_try {
                 Some((swap_chain, fg)) => (swap_chain, Some(fg)),
-                None => (
-                    factory
-                        .CreateSwapChainForHwnd(&self.queue, hwnd, &desc, None, None)
-                        .and_then(|chain| chain.cast::<IDXGISwapChain3>())?,
-                    None,
-                ),
+                None => {
+                    // `REDHEX_WAITABLE_SWAPCHAIN`: our own chain only (frame
+                    // generation's proxy paces its own frames); with
+                    // `ALLOW_TEARING` as asked. Any step refused: the chain is
+                    // made again without the flag, as before.
+                    let made = waitable_latency().and_then(|latency| {
+                        let asked = DXGI_SWAP_CHAIN_DESC1 {
+                            Flags: desc.Flags | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32,
+                            ..desc
+                        };
+                        let made = factory
+                            .CreateSwapChainForHwnd(&self.queue, hwnd, &asked, None, None)
+                            .and_then(|chain| {
+                                let two = chain.cast::<IDXGISwapChain2>()?;
+                                two.SetMaximumFrameLatency(latency)?;
+                                let handle = two.GetFrameLatencyWaitableObject();
+                                if handle.is_invalid() {
+                                    return Err(windows::core::Error::empty());
+                                }
+                                let waits = Waitable(handle);
+                                Ok((chain.cast::<IDXGISwapChain3>()?, waits))
+                            });
+                        match made {
+                            Ok(made) => {
+                                tracing::info!(latency, "swap chain with a frame-latency object (REDHEX_WAITABLE_SWAPCHAIN)");
+                                Some(made)
+                            }
+                            Err(e) => {
+                                tracing::warn!(error = %e, "no swap chain with a frame-latency object; made as before");
+                                None
+                            }
+                        }
+                    });
+                    match made {
+                        Some((chain, waits)) => {
+                            waitable = Some(waits);
+                            (chain, None)
+                        }
+                        None => (
+                            factory
+                                .CreateSwapChainForHwnd(&self.queue, hwnd, &desc, None, None)
+                                .and_then(|chain| chain.cast::<IDXGISwapChain3>())?,
+                            None,
+                        ),
+                    }
+                }
             };
             // DXGI's own Alt+Enter (exclusive fullscreen) froze the title: the window code
             // switches to borderless instead (Alt+Enter / F11).
@@ -12647,6 +12874,7 @@ impl Host {
                 composer: None,
                 panel: panel::Panel::new(),
                 framegen,
+                waitable,
             })
         }
     }
@@ -12713,7 +12941,8 @@ impl Host {
     /// Sample the local and non-local segments independently for the panel.
     fn sample_video_memory(&self) -> [Option<DXGI_QUERY_VIDEO_MEMORY_INFO>; 2] {
         let groups = self.query_video_memory_groups();
-        let [Some(own), Some(shared)] = groups else { return groups };
+        let [Some(mut own), Some(shared)] = groups else { return groups };
+        own.Budget = crate::residency::clamp_test_vram_budget(own.Budget);
         // The card's budget moved by 256 MB or more since the last look:
         // said at once, with what was in use at the last look, so the log
         // has the moment. (It fell from 11,242 MB to some 10,300 MB with
@@ -12734,7 +12963,7 @@ impl Host {
             );
             self.log_video_memory("right after that change");
         }
-        groups
+        [Some(own), Some(shared)]
     }
 
     fn query_video_memory_groups(&self) -> [Option<DXGI_QUERY_VIDEO_MEMORY_INFO>; 2] {
@@ -12813,15 +13042,7 @@ impl Host {
         let mut data = std::ptr::null_mut();
         // SAFETY: plain creation and mapping of a CPU-visible buffer.
         let made = unsafe {
-            self.device
-                .CreateCommittedResource(
-                    &heap,
-                    not_resident_buffer(),
-                    &desc,
-                    D3D12_RESOURCE_STATE_COMMON,
-                    None,
-                    &mut buffer,
-                )
+            committed_buffer(&self.device, &heap, not_resident_buffer(), &desc, D3D12_RESOURCE_STATE_COMMON, &mut buffer)
                 .and_then(|()| {
                     let b = buffer.as_ref().ok_or_else(windows::core::Error::empty)?;
                     resident_buffer(&self.device, b)?;
@@ -12912,15 +13133,7 @@ impl Host {
         let mut data = std::ptr::null_mut();
         // SAFETY: plain creation and mapping of a CPU-visible buffer.
         let made = unsafe {
-            self.device
-                .CreateCommittedResource(
-                    &heap,
-                    not_resident_buffer(),
-                    &desc,
-                    D3D12_RESOURCE_STATE_COMMON,
-                    None,
-                    &mut buffer,
-                )
+            committed_buffer(&self.device, &heap, not_resident_buffer(), &desc, D3D12_RESOURCE_STATE_COMMON, &mut buffer)
                 .and_then(|()| {
                     let b = buffer.as_ref().ok_or_else(windows::core::Error::empty)?;
                     resident_buffer(&self.device, b)?;
@@ -12969,17 +13182,7 @@ impl Host {
             ..Default::default()
         };
         let mut buffer: Option<ID3D12Resource> = None;
-        // SAFETY: plain creation of a device-local buffer.
-        let made = unsafe {
-            self.device.CreateCommittedResource(
-                &heap,
-                not_resident_buffer(),
-                &desc,
-                D3D12_RESOURCE_STATE_COMMON,
-                None,
-                &mut buffer,
-            )
-        };
+        let made = committed_buffer(&self.device, &heap, not_resident_buffer(), &desc, D3D12_RESOURCE_STATE_COMMON, &mut buffer);
         #[cfg(feature = "diagnostics")]
         if let Some(b) = &buffer {
             crate::book::made(b, || "an unordered access buffer".into());

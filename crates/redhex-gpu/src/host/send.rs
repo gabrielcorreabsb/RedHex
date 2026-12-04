@@ -431,7 +431,12 @@ impl Own {
         let read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         let write = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         let dest = D3D12_RESOURCE_STATE_COPY_DEST;
-        let (mut first, mut last) = (Vec::new(), Vec::new());
+        // With `REDHEX_ENHANCED_BARRIERS=1` (and a card and list that take
+        // them) the same order with precise sync and access and no state
+        // transition: the whole list's barriers on these buffers are enhanced
+        // (`upcheck::record` and `card_record` ask the same of the list).
+        let mut first = crate::enhanced::Group::for_list(list);
+        let mut last = crate::enhanced::Group::for_list(list);
         for ((shadow, _), copy) in dirty.iter().zip(&self.copies) {
             for &(a, from, n) in &copy.runs {
                 // SAFETY: the caller's; live buffers, ranges inside them.
@@ -440,7 +445,10 @@ impl Own {
             let mut state = (looked(shadow) || !copy.runs.is_empty()).then_some(dest);
             if copy.pairs.1 > 0 {
                 if let Some(was) = state {
-                    first.push(transition(&shadow.buffer, was, write));
+                    first.push(
+                        || transition(&shadow.buffer, was, write),
+                        || crate::enhanced::copy_dst_to_compute_uav(&shadow.buffer),
+                    );
                 }
                 state = Some(write);
             }
@@ -449,14 +457,21 @@ impl Own {
                 && hashed
                 && (!copy.runs.is_empty() || copy.pairs.1 > 0)
             {
-                last.push(transition(&shadow.buffer, was, read));
+                last.push(
+                    || transition(&shadow.buffer, was, read),
+                    || {
+                        if was == write {
+                            crate::enhanced::compute_uav_to_shader_read(&shadow.buffer)
+                        } else {
+                            crate::enhanced::copy_dst_to_shader_read(&shadow.buffer)
+                        }
+                    },
+                );
             }
         }
         // SAFETY: the caller's; live objects.
         unsafe {
-            if !first.is_empty() {
-                list.ResourceBarrier(&first);
-            }
+            first.emit(list);
             if let Some(pass) = pass(host)
                 && self.copies.iter().any(|c| c.pairs.1 > 0)
             {
@@ -477,9 +492,7 @@ impl Own {
                     }
                 }
             }
-            if !last.is_empty() {
-                list.ResourceBarrier(&last);
-            }
+            last.emit(list);
         }
     }
 

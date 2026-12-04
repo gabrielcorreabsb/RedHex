@@ -140,6 +140,13 @@ pub(crate) fn signature(elements: &[SigElement], input: bool) -> Vec<u8> {
     out
 }
 
+/// [`signature`] as validator 1.7 and later write it: the names padded to a whole dword.
+pub(crate) fn signature_aligned(elements: &[SigElement], input: bool) -> Vec<u8> {
+    let mut out = signature(elements, input);
+    out.resize(out.len().next_multiple_of(4), 0);
+    out
+}
+
 /// The most a mesh shader's outputs may take, in bytes (D3D12).
 pub const MESH_OUTPUT_LIMIT: u64 = 32 * 1024;
 
@@ -188,12 +195,15 @@ pub(crate) struct Psv<'a> {
     /// maximum vertex count. `flag`: writes `SV_Position`.
     pub geometry: Option<u32>,
     pub bindings: &'a [Binding],
-    /// Compute: thread-group size and required wave size.
+    /// Compute: thread-group size and the wave sizes it runs in (`min`, `max`).
     pub threads: [u32; 3],
-    pub wave_size: Option<u32>,
+    pub wave_size: Option<(u32, u32)>,
+    /// Runtime info version 3 (validator 1.8, SM 6.8): the entry's name, `main`, in the
+    /// string table.
+    pub entry_name: bool,
 }
 
-/// `PSV0` with runtime info version 2 (validator 1.6).
+/// `PSV0` with runtime info version 2 (validator 1.6), or 3 with [`Psv::entry_name`].
 pub(crate) fn psv(p: &Psv) -> Vec<u8> {
     let vectors = |els: &[SigElement]| {
         els.iter()
@@ -209,8 +219,9 @@ pub(crate) fn psv(p: &Psv) -> Vec<u8> {
             out.extend(v.to_le_bytes());
         }
     };
-    u32s(&mut out, &[48]);
-    let mut info = [0u8; 48];
+    let info_len = if p.entry_name { 52 } else { 48 };
+    u32s(&mut out, &[info_len as u32]);
+    let mut info = [0u8; 52];
     info[0] = u8::from(p.flag);
     if p.stage == 0 {
         // PSInfo.SampleFrequency: an input interpolated per sample, or the
@@ -221,7 +232,7 @@ pub(crate) fn psv(p: &Psv) -> Vec<u8> {
                 .any(|e| matches!(e.interp, 6 | 7) || e.kind == 12),
         );
     }
-    let (min, max) = p.wave_size.map_or((0, u32::MAX), |n| (n, n));
+    let (min, max) = p.wave_size.unwrap_or((0, u32::MAX));
     info[16..20].copy_from_slice(&min.to_le_bytes());
     info[20..24].copy_from_slice(&max.to_le_bytes());
     info[24] = p.stage;
@@ -249,7 +260,7 @@ pub(crate) fn psv(p: &Psv) -> Vec<u8> {
         info[12] = u8::from(p.flag);
         info[26..28].copy_from_slice(&(max_vertices as u16).to_le_bytes());
     }
-    out.extend(info);
+    out.extend(&info[..info_len]);
     u32s(&mut out, &[p.bindings.len() as u32]);
     if !p.bindings.is_empty() {
         u32s(&mut out, &[24]);
@@ -289,6 +300,12 @@ pub(crate) fn psv(p: &Psv) -> Vec<u8> {
             None => (0, 0),
         };
         elements.push((name as u32, index as u32, start, e.cols | alloc, e));
+    }
+    if p.entry_name {
+        // RuntimeInfo3.EntryFunctionName, after the version 2 fields.
+        let at = strings.len() as u32;
+        strings.extend(b"main\0");
+        out[4 + 48..4 + 52].copy_from_slice(&at.to_le_bytes());
     }
     strings.resize(strings.len().next_multiple_of(4), 0);
     u32s(&mut out, &[strings.len() as u32]);
@@ -495,6 +512,7 @@ mod tests {
             bindings: &[],
             threads: [0; 3],
             wave_size: None,
+            entry_name: false,
         });
         recovered[1].interp = 2;
         super::super::vertex_output_interpolation(&psv, &mut recovered).unwrap();

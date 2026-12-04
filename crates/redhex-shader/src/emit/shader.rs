@@ -1,6 +1,7 @@
 //! A DXIL vertex, pixel, compute or mesh shader under construction: the module,
 //! the `dx.op` declarations it calls, its signatures and bound resources,
-//! and the metadata and container that wrap it up (SM 6.6, validator 1.6).
+//! and the metadata and container that wrap it up (SM 6.6, validator 1.6; SM 6.8 and validator
+//! 1.8 for a compute shader with a wave size range, [`wave_range`]).
 
 use super::bitcode::{Attr, Md, Module, Ty, V};
 use super::container::{self, Binding, Psv, SigElement};
@@ -178,6 +179,34 @@ pub fn view_heap_limit() -> u32 {
     VIEW_LIMIT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Texture read feedback (`REDHEX_TEXTURE_FEEDBACK=1`, set by the host before the first
+/// translation): every texture a shader picks from the view heap stores 1 into the dword of its
+/// slot in a raw buffer at [`feedback_slot`], so the host learns which slots shaders read (no
+/// read-modify-write, the same value from every lane). The host lets go of the textures of slots
+/// nothing read for a while.
+static FEEDBACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// See [`FEEDBACK`].
+pub fn set_texture_feedback(on: bool) {
+    FEEDBACK.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// See [`FEEDBACK`].
+pub fn texture_feedback() -> bool {
+    FEEDBACK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The view heap slot of the feedback buffer ([`FEEDBACK`]), if shaders translated now store
+/// into one: the slot below the null slot (the host keeps dynamic slots out of it).
+pub fn feedback_slot() -> Option<u32> {
+    feedback_slot_for(texture_feedback(), view_heap_limit())
+}
+
+/// [`feedback_slot`] for a switch state and a null slot.
+pub(crate) fn feedback_slot_for(on: bool, limit: u32) -> Option<u32> {
+    (on && limit > 1).then(|| limit - 1)
+}
+
 /// Where the host's raw twins of its buffer views start in its view heaps (0: there are none).
 ///
 /// A buffer a shader picks from the heap by an index it computes is read as raw bytes whatever
@@ -234,6 +263,61 @@ pub fn raw_views() -> u32 {
     RAW_VIEWS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The highest shader model the host device runs, as `0x6m` (`D3D_SHADER_MODEL`; 0: not known,
+/// taken as SM 6.6). Shaders stay SM 6.6 unless a newer form is on and the host runs it:
+/// [`wave_range`] (SM 6.8), [`helper_waves`] (SM 6.7).
+static HOST_SM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[cfg(test)]
+thread_local! {
+    /// For a test's thread alone: [`host_shader_model`].
+    pub(crate) static HOST_SM_HERE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    /// For a test's thread alone: [`helper_waves`]'s switch.
+    pub(crate) static HELPER_WAVES_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// See [`HOST_SM`]: set by the host from `D3D12_FEATURE_SHADER_MODEL` before translating.
+pub fn set_host_shader_model(sm: u32) {
+    HOST_SM.store(sm, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// See [`HOST_SM`].
+pub fn host_shader_model() -> u32 {
+    #[cfg(test)]
+    if let Some(sm) = HOST_SM_HERE.get() {
+        return sm;
+    }
+    HOST_SM.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The SM 6.8 wave size range (`WaveSize(min, max, preferred)`) a compute shader that needs no
+/// particular wave size declares: `[32, 64, 32]` on a host of SM 6.8 whose widest wave is 64
+/// lanes (RDNA), so the driver may take waves of 32 where they cost fewer vector registers
+/// instead of deciding without a hint. Programs that read other lanes keep the exact size they
+/// need (`WaveSize(n)`, never widened). `REDHEX_WAVE_RANGE=0`: no range, SM 6.6 as before.
+pub(crate) fn wave_range() -> Option<[u32; 3]> {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| std::env::var_os("REDHEX_WAVE_RANGE").is_none_or(|v| v != "0"));
+    (on && host_shader_model() >= 0x68 && super::lower::host_max_wave() == 64).then_some([32, 64, 32])
+}
+
+/// `REDHEX_HELPER_WAVES=1` (off by default) on a host of SM 6.7: a pixel shader with wave
+/// operations declares `WaveOpsIncludeHelperLanes`, so helper lanes take part in them as they
+/// do in the console's whole-quad mode, and a first-lane loop serves them without the per-lane
+/// helper test (`lower.rs` `first_lane`). Off by default: it changes what every wave operation
+/// of such a shader counts (a ballot, a sum: the console's whole-quad mode counts helpers too,
+/// its exact mode does not), and keeps helper lanes alive up to the last wave operation;
+/// untried in a game run.
+pub(crate) fn helper_waves() -> bool {
+    #[cfg(test)]
+    if let Some(on) = HELPER_WAVES_HERE.get() {
+        return on && host_shader_model() >= 0x67;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("REDHEX_HELPER_WAVES").is_some_and(|v| v == "1"))
+        && host_shader_model() >= 0x67
+}
+
 pub(crate) struct Shader {
     pub m: Module,
     pub t: Types,
@@ -268,6 +352,8 @@ pub(crate) struct Shader {
     /// Thread-group shared memory, in dwords.
     pub lds_dwords: u32,
     lds: Option<V>,
+    /// The feedback buffer's handle ([`FEEDBACK`]), made in the entry block once.
+    feedback: Option<V>,
     main: V,
     pub entry: usize,
 }
@@ -321,6 +407,7 @@ impl Shader {
             wave_size: None,
             lds_dwords: 0,
             lds: None,
+            feedback: None,
             main,
             entry,
         }
@@ -549,6 +636,15 @@ impl Shader {
         } else {
             flags::RESOURCE_HEAP
         };
+        // A texture (resource kinds 1-9) picked from the view heap: noted in the feedback
+        // buffer, at its clamped index ([`FEEDBACK`]). Not the raw twins (`bounded`).
+        if !sampler
+            && !bounded
+            && (1..=9).contains(&(props.0 & 0xff))
+            && let Some(slot) = feedback_slot()
+        {
+            self.feedback_store(block, index, slot);
+        }
         self.nonuniform_handles += u32::from(nonuniform);
         let (s, n) = (self.m.bool(sampler), self.m.bool(nonuniform));
         let h = self.op(
@@ -560,6 +656,31 @@ impl Shader {
             &[index, s, n],
         );
         self.annotate(block, h, props.0, props.1)
+    }
+
+    /// [`FEEDBACK`]: stores 1 into dword `index` of the feedback buffer at heap slot `slot`.
+    fn feedback_store(&mut self, block: usize, index: V, slot: u32) {
+        let h = match self.feedback {
+            Some(h) => h,
+            None => {
+                let s = self.m.i32(slot);
+                let (no, uniform) = (self.m.bool(false), self.m.bool(false));
+                let entry = self.entry;
+                let h = self.op(entry, "createHandleFromHeap", Attr::ReadNone, self.t.handle, 218, &[s, no, uniform]);
+                // A raw read-write buffer (kind 11, UAV bit).
+                let h = self.annotate(entry, h, 11 | 0x1000, 0);
+                self.flags |= flags::RESOURCE_HEAP | flags::RAW_BUFFERS;
+                self.feedback = Some(h);
+                h
+            }
+        };
+        let four = self.m.i32(4);
+        let at = self.m.bin(block, super::bitcode::Bin::Mul, index, four);
+        let one = self.m.i32(1);
+        let iu = self.m.undef(self.t.i32);
+        let mask = self.m.i8(1);
+        let void = self.t.void;
+        self.op(block, "rawBufferStore.i32", Attr::NoUnwind, void, 140, &[h, at, iu, one, iu, iu, iu, mask, four]);
     }
 
     /// The finished container.
@@ -885,10 +1006,31 @@ impl Shader {
                 }
             }
         }
+        // A compute shader that needs no particular wave size: the SM 6.8 range (tag 23).
+        let range = (self.threads.is_some() && self.mesh.is_none() && self.wave_size.is_none())
+            .then(wave_range)
+            .flatten();
+        // Helper lanes in wave operations (SM 6.7): a function attribute of `main`.
+        let helpers = self.pixel && self.flags & flags::WAVE_OPS != 0 && helper_waves();
+        if helpers {
+            self.m.set_attr(self.main, Attr::HelperLanes);
+        }
+        let minor: u32 = if range.is_some() {
+            8
+        } else if helpers {
+            7
+        } else {
+            6
+        };
         if let Some(n) = self.wave_size {
             props.push(i32c(&mut self, 11));
             let n = Some(i32c(&mut self, n));
             props.push(self.m.md_node(vec![n]));
+        }
+        if let Some(r) = range {
+            props.push(i32c(&mut self, 23));
+            let r = r.map(|n| Some(i32c(&mut self, n)));
+            props.push(self.m.md_node(r.to_vec()));
         }
         let props =
             (!props.is_empty()).then(|| self.m.md_node(props.into_iter().map(Some).collect()));
@@ -903,7 +1045,8 @@ impl Shader {
         self.m.named_md("llvm.ident", vec![ident]);
         let one = i32c(&mut self, 1);
         let six = i32c(&mut self, 6);
-        let version = self.m.md_node(vec![Some(one), Some(six)]);
+        let minor_c = i32c(&mut self, minor);
+        let version = self.m.md_node(vec![Some(one), Some(minor_c)]);
         self.m.named_md("dx.version", vec![version]);
         self.m.named_md("dx.valver", vec![version]);
         // Program kinds: 0 pixel, 1 vertex, 2 geometry, 5 compute, 13 mesh.
@@ -915,17 +1058,17 @@ impl Shader {
             (None, false) => ("vs", 1),
         };
         let name = self.m.md_str(name);
-        let sm = self.m.md_node(vec![Some(name), Some(six), Some(six)]);
+        let sm = self.m.md_node(vec![Some(name), Some(six), Some(minor_c)]);
         self.m.named_md("dx.shaderModel", vec![sm]);
         self.m.named_md("dx.entryPoints", vec![entry]);
 
         let bitcode = self.m.write();
         super::bitcode::census::note(&self.m, &bitcode);
         let mut dxil = Vec::with_capacity(24 + bitcode.len());
-        dxil.extend((kind << 16 | 0x66).to_le_bytes());
+        dxil.extend((kind << 16 | 0x60 | minor).to_le_bytes());
         dxil.extend((((24 + bitcode.len()) / 4) as u32).to_le_bytes());
         dxil.extend(b"DXIL");
-        dxil.extend(0x106u32.to_le_bytes());
+        dxil.extend((0x100 | minor).to_le_bytes());
         dxil.extend(16u32.to_le_bytes());
         dxil.extend((bitcode.len() as u32).to_le_bytes());
         dxil.extend(&bitcode);
@@ -968,8 +1111,10 @@ impl Shader {
             features |= 0x1000_0000;
         }
         let sfi0 = features.to_le_bytes();
-        let isg1 = container::signature(&self.inputs, true);
-        let osg1 = container::signature(&self.outputs, false);
+        // (Validator 1.7 on pads the names of a signature to a whole dword.)
+        let sig = if minor >= 7 { container::signature_aligned } else { container::signature };
+        let isg1 = sig(&self.inputs, true);
+        let osg1 = sig(&self.outputs, false);
         let flag = if self.pixel {
             self.outputs.iter().any(|o| (17..=19).contains(&o.kind))
         } else {
@@ -985,10 +1130,11 @@ impl Shader {
             geometry: self.geometry.map(|g| g.max_vertices),
             bindings: &bindings,
             threads: self.threads.unwrap_or_default(),
-            wave_size: self.wave_size,
+            wave_size: self.wave_size.map(|n| (n, n)).or(range.map(|r| (r[0], r[1]))),
+            entry_name: minor >= 8,
         });
         let hash = [0u8; 20];
-        let psg1 = container::signature(&self.prims, false);
+        let psg1 = sig(&self.prims, false);
         let mut parts: Vec<(&[u8; 4], &[u8])> =
             vec![(b"SFI0", &sfi0), (b"ISG1", &isg1), (b"OSG1", &osg1)];
         if self.mesh.is_some() {

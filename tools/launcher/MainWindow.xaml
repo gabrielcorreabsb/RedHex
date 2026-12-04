@@ -148,12 +148,17 @@
                                         <TextBlock x:Name="TxtSummaryFg" FontSize="12" FontWeight="SemiBold"/>
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="ChipSummaryPreflight" Style="{StaticResource StatusChip}" Margin="0,0,0,6">
+                                <Border x:Name="ChipSummaryPreflight" Style="{StaticResource StatusChip}" Margin="0,0,8,6">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="{local:Loc Home_SummaryPreflightLabel}" Style="{StaticResource Caption}" Margin="0,0,6,0"/>
                                         <TextBlock x:Name="TxtSummaryPreflight" FontSize="12" FontWeight="SemiBold"/>
                                     </StackPanel>
                                 </Border>
+                                <Button x:Name="BtnSummaryOverrides" Style="{StaticResource SecondaryButton}"
+                                        Padding="10,3" Margin="0,0,0,6" Visibility="Collapsed"
+                                        Click="BtnSummaryOverrides_Click">
+                                    <TextBlock x:Name="TxtSummaryOverrides" FontSize="12" FontWeight="SemiBold"/>
+                                </Button>
                             </WrapPanel>
 
                             <TextBlock Text="{local:Loc Home_ControlsHint}" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
@@ -261,37 +266,19 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Profile + Toggles -->
+                    <!-- Profile + Quick Setup -->
                     <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
                         <StackPanel>
-                            <TextBlock Text="{local:Loc Home_ProfileTitle}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom8}"/>
+                            <DockPanel Margin="{StaticResource MarginBottom8}">
+                                <Button x:Name="BtnMoreVideoSettings" DockPanel.Dock="Right"
+                                        Content="{local:Loc Home_MoreVideoSettings}"
+                                        Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11.5"
+                                        VerticalAlignment="Center" Click="BtnMoreVideoSettings_Click"/>
+                                <TextBlock Text="{local:Loc Home_ProfileTitle}" Style="{StaticResource CardTitle}"
+                                           Margin="0" VerticalAlignment="Center"/>
+                            </DockPanel>
                             <ComboBox x:Name="CmbProfile" SelectionChanged="CmbProfile_SelectionChanged"/>
                             <TextBlock x:Name="TxtProfileBlurb" Style="{StaticResource Caption}" Margin="0,6,0,12"/>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{local:Loc Home_QualityLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbQuality" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Qual_auto}" Tag="auto"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Qual_high}" Tag="high"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Qual_medium}" Tag="medium"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Qual_low}" Tag="low"/>
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="{local:Loc Home_ConsoleLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbConsole" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Con_auto}" Tag="auto"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Con_seriess}" Tag="series-s"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Con_seriesx}" Tag="series-x"/>
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
 
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
@@ -305,55 +292,8 @@
                                         <ComboBoxItem Content="{local:Loc Home_Res_auto}" Tag="auto"/>
                                         <ComboBoxItem Content="{local:Loc Home_Res_1080p}" Tag="1080p"/>
                                         <ComboBoxItem Content="{local:Loc Home_Res_1440p}" Tag="1440p"/>
+                                        <ComboBoxItem Content="{local:Loc Home_Res_1440p_native}" Tag="1440p_native"/>
                                         <ComboBoxItem Content="{local:Loc Home_Res_4k}" Tag="4k"/>
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="{local:Loc Home_UltrawideLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbUltrawide" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Uw_auto}" Tag="auto"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Uw_off}" Tag="off"/>
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{local:Loc Home_UpscalerLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbUpscaler" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Up_auto}" Tag="auto"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Up_fsr4}" Tag="fsr4"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Up_fsr3}" Tag="fsr3"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Up_off}" Tag="off"/>
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="{local:Loc Home_UpscaleQualityLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbUpscaleQuality" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Uq_performance}" Tag="performance"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Uq_balanced}" Tag="balanced"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Uq_quality}" Tag="quality"/>
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{local:Loc Home_FgModeLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbFgMode" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Fgm_auto}" Tag="auto"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Fgm_fsr3}" Tag="fsr3"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Fgm_fsr4}" Tag="fsr4"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
@@ -365,41 +305,10 @@
                                 </StackPanel>
                             </Grid>
 
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{local:Loc Home_RayTracingLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbRayTracing" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Rt_off}" Tag="off"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Rt_software}" Tag="software"/>
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="{local:Loc Home_WindowModeLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="CmbWindowMode" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
-                                        <ComboBoxItem Content="{local:Loc Home_Win_borderless}" Tag="borderless"/>
-                                        <ComboBoxItem Content="{local:Loc Home_Win_windowed}" Tag="windowed"/>
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-
                             <CheckBox x:Name="ChkFrameGen" Content="{local:Loc Home_FrameGenCheck}"
                                       Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
                             <TextBlock Text="{local:Loc Home_FrameGenHint}"
                                        Style="{StaticResource Caption}" Margin="24,2,0,10"/>
-
-                            <CheckBox x:Name="ChkOverlayStart" Content="{local:Loc Home_OverlayCheck}" IsChecked="True"
-                                      Margin="0,0,0,6" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
-                            <CheckBox x:Name="ChkMouseKeyboard" Content="{local:Loc Home_MouseCheck}" IsChecked="True"
-                                      Margin="0,0,0,6" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
-                            <CheckBox x:Name="ChkPerformanceMode" Content="{local:Loc Home_PerformanceCheck}"
-                                      Margin="0,0,0,6" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
-                            <CheckBox x:Name="ChkPrecompile" Content="{local:Loc Home_PrecompileCheck}" IsChecked="True"
-                                      Margin="0,0,0,10" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
 
                             <CheckBox x:Name="ChkSkipIntro" Content="{local:Loc Home_SkipIntroCheck}"
                                       Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
@@ -429,6 +338,8 @@
             <Grid x:Name="ViewSettings" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
@@ -438,155 +349,476 @@
                     <TextBlock Text="{local:Loc Settings_Subtitle}" Style="{StaticResource PageSubtitle}"/>
                 </StackPanel>
 
-                <Grid Grid.Row="1">
+                <!-- Fixed Context Bar: Active Profile + User Presets + Cascade + Reset All -->
+                <Border Grid.Row="1" Style="{StaticResource CardBorderCompact}" Margin="{StaticResource MarginBottom8}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.15*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="1.25*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{local:Loc Settings_ActiveProfileLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="CmbSettingsProfile" SelectionChanged="CmbSettingsProfile_SelectionChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{local:Loc Settings_UserPresetLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="96"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="CmbUserPresets" Grid.Column="0" SelectionChanged="CmbUserPresets_SelectionChanged"/>
+                                    <TextBox x:Name="TxtPresetName" Grid.Column="2" ToolTip="{local:Loc Settings_PresetNameHint}"/>
+                                    <Button x:Name="BtnSavePreset" Grid.Column="4" Content="{local:Loc Settings_PresetSave}"
+                                            Style="{StaticResource SecondaryButton}" Padding="9,5" FontSize="11.5"
+                                            Click="BtnSavePreset_Click"/>
+                                    <Button x:Name="BtnDeletePreset" Grid.Column="6" Content="{local:Loc Settings_PresetDelete}"
+                                            Style="{StaticResource SecondaryButton}" Padding="9,5" FontSize="11.5"
+                                            IsEnabled="False" Click="BtnDeletePreset_Click"/>
+                                </Grid>
+                            </StackPanel>
+                            <Button x:Name="BtnResetCustom" Grid.Column="4" Content="{local:Loc Settings_ResetDefaults}"
+                                    Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom"
+                                    Padding="12,6" FontSize="12" Click="BtnResetCustom_Click"/>
+                        </Grid>
+                        <DockPanel Margin="{StaticResource MarginTop8}">
+                            <Border x:Name="ChipProfileDiff" DockPanel.Dock="Right" Style="{StaticResource StatusChip}"
+                                    Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtProfileDiff" FontSize="11.5" FontWeight="SemiBold"/>
+                            </Border>
+                            <TextBlock x:Name="TxtSettingsCascade" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4 Internal Tabs -->
+                <WrapPanel Grid.Row="2" Margin="{StaticResource MarginBottom8}">
+                    <Button x:Name="TabSettingsGeneral" Tag="General" Style="{StaticResource SettingsTabButton}"
+                            Margin="0,0,6,4" Click="SettingsTab_Click">
+                        <TextBlock x:Name="TxtTabGeneral" Text="{local:Loc Settings_Tab_General}"/>
+                    </Button>
+                    <Button x:Name="TabSettingsCpuMem" Tag="CpuMem" Style="{StaticResource SettingsTabButton}"
+                            Margin="0,0,6,4" Click="SettingsTab_Click">
+                        <TextBlock x:Name="TxtTabCpuMem" Text="{local:Loc Settings_Tab_CpuMem}"/>
+                    </Button>
+                    <Button x:Name="TabSettingsRdna4" Tag="Rdna4" Style="{StaticResource SettingsTabButton}"
+                            Margin="0,0,6,4" Click="SettingsTab_Click">
+                        <TextBlock x:Name="TxtTabRdna4" Text="{local:Loc Settings_Tab_Rdna4}"/>
+                    </Button>
+                    <Button x:Name="TabSettingsQa" Tag="Qa" Style="{StaticResource SettingsTabButton}"
+                            Margin="0,0,0,4" Click="SettingsTab_Click">
+                        <TextBlock x:Name="TxtTabQa" Text="{local:Loc Settings_Tab_Qa}"/>
+                    </Button>
+                </WrapPanel>
+
+                <!-- Tab Content + Click-to-Pin Details Inspector -->
+                <Grid Grid.Row="3">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.3*"/>
+                        <ColumnDefinition Width="1.32*"/>
                         <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="0.95*"/>
+                        <ColumnDefinition Width="0.93*"/>
                     </Grid.ColumnDefinitions>
 
-                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="SettingsScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <!-- Language Card -->
-                            <Border Style="{StaticResource CardBorderCompact}" Margin="{StaticResource MarginBottom12}">
-                                <StackPanel>
-                                    <TextBlock Text="{local:Loc Settings_LanguageSection}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom8}"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="12"/>
-                                            <ColumnDefinition Width="Auto" MinWidth="180"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{local:Loc Settings_LanguageLabel}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
-                                        <ComboBox x:Name="CmbLanguage" Grid.Column="2" SelectedIndex="0" SelectionChanged="CmbLanguage_SelectionChanged">
-                                            <ComboBoxItem Content="{local:Loc Settings_LanguageAuto}" Tag="auto"/>
-                                            <ComboBoxItem Content="Português (Brasil)" Tag="pt-BR"/>
-                                            <ComboBoxItem Content="English" Tag="en"/>
-                                        </ComboBox>
-                                    </Grid>
-                                    <WrapPanel x:Name="PanelLanguageRestart" Visibility="Collapsed" Margin="{StaticResource MarginTop8}">
-                                        <TextBlock x:Name="TxtLanguageRestartNotice" Text="{local:Loc Settings_LanguageRestartHint}"
-                                                   Foreground="{StaticResource StatusWarn}" FontSize="11.5" VerticalAlignment="Center"
-                                                   TextWrapping="Wrap" Margin="0,0,10,4"/>
-                                        <Button x:Name="BtnRestartLauncher" Content="{local:Loc Settings_LanguageRestartNow}"
-                                                Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11.5"
-                                                Click="BtnRestartLauncher_Click"/>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Customizer Card -->
-                            <Border Style="{StaticResource CardBorder}">
-                                <StackPanel>
-                                    <!-- Enable Toggle + Live Profile Diff Summary Pill -->
-                                    <DockPanel Margin="{StaticResource MarginBottom4}">
-                                        <Border x:Name="ChipProfileDiff" DockPanel.Dock="Right" Style="{StaticResource StatusChip}"
-                                                Margin="10,0,0,0" VerticalAlignment="Top">
-                                            <TextBlock x:Name="TxtProfileDiff" FontSize="11.5" FontWeight="SemiBold"/>
-                                        </Border>
-                                        <CheckBox x:Name="ChkCustomEnable" Content="{local:Loc Settings_CustomEnable}"
-                                                  FontWeight="SemiBold" VerticalAlignment="Center"
-                                                  Checked="CustomEnable_Changed" Unchecked="CustomEnable_Changed"/>
-                                    </DockPanel>
-                                    <TextBlock Text="{local:Loc Settings_ApplyAndSaveHint}" Style="{StaticResource Caption}" Margin="{StaticResource MarginBottom12}"/>
-
-                                    <!-- Category: Display -->
-                                    <TextBlock Text="{local:Loc Settings_Cat_Display}" Style="{StaticResource SectionTitle}" Margin="0,2,0,8"/>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModVsync" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustVsync" Content="{local:Loc Settings_Cust_Vsync}" Tag="REDHEX_VSYNC"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModTearing" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustTearing" Content="{local:Loc Settings_Cust_Tearing}" IsChecked="True" Tag="REDHEX_ALLOW_TEARING"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModHudless" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource StatusOkBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Low}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOk}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustHudless" Content="{local:Loc Settings_Cust_Hudless}" IsChecked="True" Tag="REDHEX_FRAMEGEN_HUDLESS"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
-
-                                    <!-- Category: Overlay -->
-                                    <TextBlock Text="{local:Loc Settings_Cat_Overlay}" Style="{StaticResource SectionTitle}"/>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModOverlay" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource StatusOkBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Low}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOk}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustOverlay" Content="{local:Loc Settings_Cust_Overlay}" IsChecked="True" Tag="REDHEX_PANEL"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+                            <!-- TAB 1: GENERAL & DISPLAY -->
+                            <StackPanel x:Name="PanelTabGeneral" Visibility="Visible">
+                                <!-- Language Card -->
+                                <Border Style="{StaticResource CardBorderCompact}" Margin="{StaticResource MarginBottom12}">
+                                    <StackPanel>
+                                        <TextBlock Text="{local:Loc Settings_LanguageSection}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom8}"/>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="150"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="190"/>
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                <TextBlock Text="{local:Loc Settings_Cust_OverlayCorner}" Style="{StaticResource FieldLabel}"/>
-                                                <WrapPanel Margin="{StaticResource MarginTop4}">
-                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource StatusOkBorder}" Margin="0,0,6,0">
-                                                        <TextBlock Text="{local:Loc Settings_Impact_Low}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOk}"/>
-                                                    </Border>
-                                                    <Border x:Name="ModCorner" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
-                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                    </Border>
-                                                </WrapPanel>
-                                            </StackPanel>
-                                            <ComboBox x:Name="CmbCustCorner" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_PANEL_POS" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
-                                                <ComboBoxItem Content="{local:Loc Settings_Corner_TopRight}" Tag="top-right"/>
-                                                <ComboBoxItem Content="{local:Loc Settings_Corner_TopLeft}" Tag="top-left"/>
-                                                <ComboBoxItem Content="{local:Loc Settings_Corner_BottomRight}" Tag="bottom-right"/>
-                                                <ComboBoxItem Content="{local:Loc Settings_Corner_BottomLeft}" Tag="bottom-left"/>
+                                            <TextBlock Grid.Column="0" Text="{local:Loc Settings_LanguageLabel}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="CmbLanguage" Grid.Column="2" SelectedIndex="0" SelectionChanged="CmbLanguage_SelectionChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_LanguageAuto}" Tag="auto"/>
+                                                <ComboBoxItem Content="Português (Brasil)" Tag="pt-BR"/>
+                                                <ComboBoxItem Content="English" Tag="en"/>
                                             </ComboBox>
                                         </Grid>
-                                    </Border>
+                                        <WrapPanel x:Name="PanelLanguageRestart" Visibility="Collapsed" Margin="{StaticResource MarginTop8}">
+                                            <TextBlock x:Name="TxtLanguageRestartNotice" Text="{local:Loc Settings_LanguageRestartHint}"
+                                                       Foreground="{StaticResource StatusWarn}" FontSize="11.5" VerticalAlignment="Center"
+                                                       TextWrapping="Wrap" Margin="0,0,10,4"/>
+                                            <Button x:Name="BtnRestartLauncher" Content="{local:Loc Settings_LanguageRestartNow}"
+                                                    Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11.5"
+                                                    Click="BtnRestartLauncher_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
 
-                                    <!-- Category: Memory -->
-                                    <TextBlock Text="{local:Loc Settings_Cat_Memory}" Style="{StaticResource SectionTitle}"/>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+                                <!-- Display & Console Preferences (moved from Home) -->
+                                <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
+                                    <StackPanel>
+                                        <TextBlock Text="{local:Loc Settings_DisplayConsoleTitle}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom8}"/>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{local:Loc Home_QualityLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbQuality" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Qual_auto}" Tag="auto"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Qual_high}" Tag="high"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Qual_medium}" Tag="medium"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Qual_low}" Tag="low"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{local:Loc Home_ConsoleLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbConsole" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Con_auto}" Tag="auto"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Con_seriess}" Tag="series-s"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Con_seriesx}" Tag="series-x"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{local:Loc Home_UltrawideLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbUltrawide" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Uw_auto}" Tag="auto"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Uw_off}" Tag="off"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{local:Loc Home_WindowModeLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbWindowMode" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Win_borderless}" Tag="borderless"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Win_windowed}" Tag="windowed"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{local:Loc Home_UpscalerLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbUpscaler" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Up_auto}" Tag="auto"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Up_fsr4}" Tag="fsr4"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Up_fsr3}" Tag="fsr3"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Up_off}" Tag="off"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{local:Loc Home_UpscaleQualityLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbUpscaleQuality" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Uq_performance}" Tag="performance"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Uq_balanced}" Tag="balanced"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Uq_quality}" Tag="quality"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{local:Loc Home_FgModeLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbFgMode" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Fgm_auto}" Tag="auto"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Fgm_fsr3}" Tag="fsr3"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Fgm_fsr4}" Tag="fsr4"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{local:Loc Home_RayTracingLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="CmbRayTracing" SelectedIndex="0" SelectionChanged="DisplayCombo_Changed">
+                                                    <ComboBoxItem Content="{local:Loc Home_Rt_off}" Tag="off"/>
+                                                    <ComboBoxItem Content="{local:Loc Home_Rt_software}" Tag="software"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <CheckBox x:Name="ChkMouseKeyboard" Content="{local:Loc Home_MouseCheck}" IsChecked="True"
+                                                  Margin="0,0,0,6" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
+                                        <CheckBox x:Name="ChkPerformanceMode" Content="{local:Loc Home_PerformanceCheck}"
+                                                  Margin="0,0,0,6" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
+                                        <CheckBox x:Name="ChkPrecompile" Content="{local:Loc Home_PrecompileCheck}" IsChecked="True"
+                                                  Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Sync, Latency & Overlay Overrides -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <TextBlock Text="{local:Loc Settings_SyncLatencyTitle}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+
+                                        <!-- REDHEX_VSYNC -->
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                                Tag="REDHEX_VSYNC" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{local:Loc Settings_Cust_Vsync}" Style="{StaticResource FieldLabel}"/>
+                                                    <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                        <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                            <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                        </Border>
+                                                        <Border x:Name="ModVsync" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                            <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                                <ComboBox x:Name="CmbCustVsync" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_VSYNC" VerticalAlignment="Center"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                    <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                                </ComboBox>
+                                                <Button x:Name="ResetVsync" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                        Tag="VSync" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- REDHEX_ALLOW_TEARING -->
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                                Tag="REDHEX_ALLOW_TEARING" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{local:Loc Settings_Cust_Tearing}" Style="{StaticResource FieldLabel}"/>
+                                                    <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                        <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                            <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                        </Border>
+                                                        <Border x:Name="ModTearing" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                            <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                                <ComboBox x:Name="CmbCustTearing" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_ALLOW_TEARING" VerticalAlignment="Center"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                    <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                                </ComboBox>
+                                                <Button x:Name="ResetTearing" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                        Tag="AllowTearing" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- REDHEX_FRAMEGEN_HUDLESS -->
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                                Tag="REDHEX_FRAMEGEN_HUDLESS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{local:Loc Settings_Cust_Hudless}" Style="{StaticResource FieldLabel}"/>
+                                                    <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                        <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource StatusOkBorder}" Margin="0,0,6,0">
+                                                            <TextBlock Text="{local:Loc Settings_Impact_Low}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOk}"/>
+                                                        </Border>
+                                                        <Border x:Name="ModHudless" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                            <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                                <ComboBox x:Name="CmbCustHudless" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_FRAMEGEN_HUDLESS" VerticalAlignment="Center"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                    <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                                </ComboBox>
+                                                <Button x:Name="ResetHudless" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                        Tag="HudlessFg" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- REDHEX_ANTILAG2 -->
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                                Tag="REDHEX_ANTILAG2" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{local:Loc Settings_Cust_AntiLag2}" Style="{StaticResource FieldLabel}"/>
+                                                        <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                            <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                                <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                            </Border>
+                                                            <Border x:Name="ModAntiLag2" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                                <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                            </Border>
+                                                        </WrapPanel>
+                                                    </StackPanel>
+                                                    <ComboBox x:Name="CmbCustAntiLag2" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_ANTILAG2" VerticalAlignment="Center"
+                                                              MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                        <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                        <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                        <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                                    </ComboBox>
+                                                    <Button x:Name="ResetAntiLag2" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                            Tag="AntiLag2" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                        <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                    </Button>
+                                                </Grid>
+                                                <TextBlock x:Name="TxtWarnAntiLagFg" Text="{local:Loc Settings_Warn_AntiLagFg}"
+                                                           Foreground="{StaticResource StatusWarn}" FontSize="11.5" TextWrapping="Wrap"
+                                                           Margin="{StaticResource MarginTop4}" Visibility="Collapsed"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- REDHEX_WAITABLE_SWAPCHAIN -->
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                                Tag="REDHEX_WAITABLE_SWAPCHAIN" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{local:Loc Settings_Cust_Waitable}" Style="{StaticResource FieldLabel}"/>
+                                                        <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                            <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                                <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                            </Border>
+                                                            <Border x:Name="ModWaitable" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                                <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                            </Border>
+                                                        </WrapPanel>
+                                                    </StackPanel>
+                                                    <ComboBox x:Name="CmbCustWaitable" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_WAITABLE_SWAPCHAIN" VerticalAlignment="Center"
+                                                              MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                        <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                        <ComboBoxItem Content="{local:Loc Settings_Waitable_1}" Tag="1"/>
+                                                        <ComboBoxItem Content="{local:Loc Settings_Waitable_2}" Tag="2"/>
+                                                        <ComboBoxItem Content="{local:Loc Settings_Waitable_3}" Tag="3"/>
+                                                    </ComboBox>
+                                                    <Button x:Name="ResetWaitable" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                            Tag="WaitableSwapchain" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                        <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                    </Button>
+                                                </Grid>
+                                                <TextBlock x:Name="TxtWarnWaitableFg" Text="{local:Loc Settings_Warn_WaitableFg}"
+                                                           Foreground="{StaticResource StatusWarn}" FontSize="11.5" TextWrapping="Wrap"
+                                                           Margin="{StaticResource MarginTop4}" Visibility="Collapsed"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Category: Overlay -->
+                                        <TextBlock Text="{local:Loc Settings_Cat_Overlay}" Style="{StaticResource SectionTitle}"/>
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                                Tag="REDHEX_PANEL" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource StatusOkBorder}" Margin="8,0,0,0">
+                                                    <TextBlock Text="{local:Loc Settings_Impact_Low}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOk}"/>
+                                                </Border>
+                                                <CheckBox x:Name="ChkOverlayStart" Content="{local:Loc Home_OverlayCheck}" IsChecked="True" Tag="REDHEX_PANEL"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" Checked="PrefsControl_Changed" Unchecked="PrefsControl_Changed"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8"
+                                                Tag="REDHEX_PANEL_POS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{local:Loc Settings_Cust_OverlayCorner}" Style="{StaticResource FieldLabel}"/>
+                                                    <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                        <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusOkBg}" BorderBrush="{StaticResource StatusOkBorder}" Margin="0,0,6,0">
+                                                            <TextBlock Text="{local:Loc Settings_Impact_Low}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusOk}"/>
+                                                        </Border>
+                                                        <Border x:Name="ModCorner" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                            <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                                <ComboBox x:Name="CmbCustCorner" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_PANEL_POS" VerticalAlignment="Center"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                    <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Corner_TopRight}" Tag="top-right"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Corner_TopLeft}" Tag="top-left"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Corner_BottomRight}" Tag="bottom-right"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Corner_BottomLeft}" Tag="bottom-left"/>
+                                                </ComboBox>
+                                                <Button x:Name="ResetCorner" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                        Tag="OverlayCorner" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- TAB 2: CPU & MEMORY -->
+                            <Border x:Name="PanelTabCpuMem" Visibility="Collapsed" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Text="{local:Loc Settings_Cat_Memory}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+
+                                    <!-- REDHEX_FILE_PHYSICAL -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_FILE_PHYSICAL" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="150"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{local:Loc Settings_Cust_FilePhysical}" Style="{StaticResource FieldLabel}"/>
@@ -600,22 +832,66 @@
                                                 </WrapPanel>
                                             </StackPanel>
                                             <ComboBox x:Name="CmbCustFilePhys" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_FILE_PHYSICAL" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
                                                 <ComboBoxItem Content="{local:Loc Settings_FilePhys_Auto}" Tag="auto"/>
                                                 <ComboBoxItem Content="1" Tag="1"/>
                                                 <ComboBoxItem Content="0" Tag="0"/>
                                             </ComboBox>
+                                            <Button x:Name="ResetFilePhys" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="FilePhysical" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
                                         </Grid>
                                     </Border>
 
-                                    <!-- Category: CPU -->
-                                    <TextBlock Text="{local:Loc Settings_Cat_CPU}" Style="{StaticResource SectionTitle}"/>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+                                    <!-- REDHEX_TEXTURE_KEEP_FREE_MB -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_TEXTURE_KEEP_FREE_MB" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="110"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_KeepFreeMb}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModKeepFree" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustKeepFree" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_TEXTURE_KEEP_FREE_MB" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_KeepFree_Disable}" Tag="0"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_KeepFree_256}" Tag="256"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_KeepFree_512}" Tag="512"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_KeepFree_1024}" Tag="1024"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_KeepFree_2048}" Tag="2048"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetKeepFree" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="TextureKeepFreeMb" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{local:Loc Settings_Cat_CPU}" Style="{StaticResource SectionTitle}"/>
+
+                                    <!-- REDHEX_PIPELINE_WORKERS -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_PIPELINE_WORKERS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="140"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{local:Loc Settings_Cust_PipeWorkers}" Style="{StaticResource FieldLabel}"/>
@@ -628,18 +904,27 @@
                                                     </Border>
                                                 </WrapPanel>
                                             </StackPanel>
-                                            <ComboBox x:Name="CmbCustPipeWorkers" Grid.Column="2" SelectedIndex="1" Tag="REDHEX_PIPELINE_WORKERS" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
+                                            <ComboBox x:Name="CmbCustPipeWorkers" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_PIPELINE_WORKERS" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
                                                 <ComboBoxItem Content="2" Tag="2"/><ComboBoxItem Content="4" Tag="4"/><ComboBoxItem Content="6" Tag="6"/>
                                             </ComboBox>
+                                            <Button x:Name="ResetPipeWorkers" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="PipelineWorkers" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
                                         </Grid>
                                     </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+
+                                    <!-- REDHEX_THIN_THREADS -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_THIN_THREADS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="110"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="140"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{local:Loc Settings_Cust_ThinThreads}" Style="{StaticResource FieldLabel}"/>
@@ -653,17 +938,26 @@
                                                 </WrapPanel>
                                             </StackPanel>
                                             <ComboBox x:Name="CmbCustThinThreads" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_THIN_THREADS" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
                                                 <ComboBoxItem Content="4" Tag="4"/><ComboBoxItem Content="6" Tag="6"/><ComboBoxItem Content="8" Tag="8"/>
                                             </ComboBox>
+                                            <Button x:Name="ResetThinThreads" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="ThinThreads" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
                                         </Grid>
                                     </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+
+                                    <!-- REDHEX_JOIN_PARTS -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_JOIN_PARTS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="110"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="140"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{local:Loc Settings_Cust_JoinParts}" Style="{StaticResource FieldLabel}"/>
@@ -676,18 +970,27 @@
                                                     </Border>
                                                 </WrapPanel>
                                             </StackPanel>
-                                            <ComboBox x:Name="CmbCustJoinParts" Grid.Column="2" SelectedIndex="2" Tag="REDHEX_JOIN_PARTS" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
+                                            <ComboBox x:Name="CmbCustJoinParts" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_JOIN_PARTS" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
                                                 <ComboBoxItem Content="8" Tag="8"/><ComboBoxItem Content="12" Tag="12"/><ComboBoxItem Content="16" Tag="16"/>
                                             </ComboBox>
+                                            <Button x:Name="ResetJoinParts" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="JoinParts" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
                                         </Grid>
                                     </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+
+                                    <!-- REDHEX_SUBMIT_FRAMES -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_SUBMIT_FRAMES" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="110"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="140"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{local:Loc Settings_Cust_SubmitFrames}" Style="{StaticResource FieldLabel}"/>
@@ -700,63 +1003,350 @@
                                                     </Border>
                                                 </WrapPanel>
                                             </StackPanel>
-                                            <ComboBox x:Name="CmbCustSubmit" Grid.Column="2" SelectedIndex="1" Tag="REDHEX_SUBMIT_FRAMES" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
+                                            <ComboBox x:Name="CmbCustSubmit" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_SUBMIT_FRAMES" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
                                                 <ComboBoxItem Content="1" Tag="1"/><ComboBoxItem Content="2" Tag="2"/>
                                             </ComboBox>
+                                            <Button x:Name="ResetSubmit" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="SubmitFrames" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
                                         </Grid>
                                     </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModHelperPrio" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustHelperPrio" Content="{local:Loc Settings_Cust_HelperPrio}" IsChecked="True" Tag="REDHEX_HELPER_PRIORITY"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModPortDesc" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusWarnBg}" BorderBrush="{StaticResource StatusWarnBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_High}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarn}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustPortDesc" Content="{local:Loc Settings_Cust_PortDesc}" IsChecked="True" Tag="REDHEX_PORT_DESCRIPTORS"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
 
-                                    <!-- Category: Experimental -->
-                                    <TextBlock Text="{local:Loc Settings_Cat_Experimental}" Style="{StaticResource SectionTitle}" Foreground="{StaticResource StatusWarn}"/>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModHeapRecheck" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <CheckBox x:Name="ChkCustHeapRecheck" Content="{local:Loc Settings_Cust_HeapRecheck}" IsChecked="True" Tag="REDHEX_HEAP_RECHECK"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
-                                    </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
+                                    <!-- REDHEX_HELPER_PRIORITY -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_HELPER_PRIORITY" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto" MinWidth="150"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_HelperPrio}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModHelperPrio" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustHelperPrio" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_HELPER_PRIORITY" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetHelperPrio" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="HelperPriority" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_PORT_DESCRIPTORS -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8"
+                                            Tag="REDHEX_PORT_DESCRIPTORS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_PortDesc}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusWarnBg}" BorderBrush="{StaticResource StatusWarnBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_High}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarn}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModPortDesc" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustPortDesc" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_PORT_DESCRIPTORS" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetPortDesc" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="PortDescriptors" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- TAB 3: RDNA 4 & SHADERS -->
+                            <Border x:Name="PanelTabRdna4" Visibility="Collapsed" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <Border x:Name="BannerNonRdna4" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}"
+                                            BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom12}" Visibility="Collapsed">
+                                        <TextBlock Text="{local:Loc Settings_Banner_NonRdna4}" Foreground="{StaticResource StatusInfo}" FontSize="12" TextWrapping="Wrap"/>
+                                    </Border>
+
+                                    <TextBlock Text="{local:Loc Settings_Cat_RDNA4}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+
+                                    <!-- REDHEX_TIGHT_ALIGNMENT -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_TIGHT_ALIGNMENT" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{local:Loc Settings_Cust_TightAlign}" Style="{StaticResource FieldLabel}"/>
+                                                    <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                        <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                            <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                        </Border>
+                                                        <Border x:Name="ModTightAlign" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                            <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                                <ComboBox x:Name="CmbCustTightAlign" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_TIGHT_ALIGNMENT" VerticalAlignment="Center"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                    <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                                </ComboBox>
+                                                <Button x:Name="ResetTightAlign" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                        Tag="TightAlignment" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                </Button>
+                                            </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_ENHANCED_BARRIERS -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_ENHANCED_BARRIERS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_EnhancedBarriers}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModEnhancedBarriers" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustEnhancedBarriers" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_ENHANCED_BARRIERS" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetEnhancedBarriers" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="EnhancedBarriers" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_CONST_RING_UPLOAD -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_CONST_RING_UPLOAD" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_ConstRing}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModConstRing" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustConstRing" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_CONST_RING_UPLOAD" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetConstRing" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="ConstRingUpload" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_ROOT_CONSTANTS_FIRST -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_ROOT_CONSTANTS_FIRST" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_RootFirst}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusInfoBg}" BorderBrush="{StaticResource StatusInfoBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Medium}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusInfo}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModRootFirst" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustRootFirst" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_ROOT_CONSTANTS_FIRST" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetRootFirst" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="RootConstantsFirst" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{local:Loc Settings_Cat_Shaders}" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="{local:Loc Settings_ShaderCacheKeyNote}" Style="{StaticResource Caption}" Margin="{StaticResource MarginBottom8}"/>
+
+                                    <!-- REDHEX_WAVE_RANGE -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_WAVE_RANGE" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_WaveRange}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusWarnBg}" BorderBrush="{StaticResource StatusWarnBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_High}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarn}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModWaveRange" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustWaveRange" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_WAVE_RANGE" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetWaveRange" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="WaveRange" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_HELPER_WAVES -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_HELPER_WAVES" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_HelperWaves}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModHelperWaves" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustHelperWaves" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_HELPER_WAVES" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetHelperWaves" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="HelperWaves" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{local:Loc Settings_Cat_Experimental}" Style="{StaticResource SectionTitle}" Foreground="{StaticResource StatusWarn}"/>
+
+                                    <!-- REDHEX_HEAP_RECHECK -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_HEAP_RECHECK" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_HeapRecheck}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModHeapRecheck" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <ComboBox x:Name="CmbCustHeapRecheck" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_HEAP_RECHECK" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetHeapRecheck" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="HeapRecheck" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_PIPELINE_WAIT_MS -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_PIPELINE_WAIT_MS" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{local:Loc Settings_Cust_PipeWait}" Style="{StaticResource FieldLabel}"/>
@@ -770,128 +1360,256 @@
                                                 </WrapPanel>
                                             </StackPanel>
                                             <ComboBox x:Name="CmbCustPipeWait" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_PIPELINE_WAIT_MS" VerticalAlignment="Center"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" SelectionChanged="Custom_ComboChanged">
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
                                                 <ComboBoxItem Content="{local:Loc Settings_PipeWaitDefault}" Tag=""/>
                                                 <ComboBoxItem Content="16" Tag="16"/>
                                                 <ComboBoxItem Content="24" Tag="24"/>
                                                 <ComboBoxItem Content="100" Tag="100"/>
                                             </ComboBox>
+                                            <Button x:Name="ResetPipeWait" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="PipelineWaitMs" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
                                         </Grid>
                                     </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModLaneCore" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
-                                                </Border>
+
+                                    <!-- REDHEX_LANE_CORE -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_LANE_CORE" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_LaneCore}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModLaneCore" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
                                             </StackPanel>
-                                            <CheckBox x:Name="ChkCustLaneCore" Content="{local:Loc Settings_Cust_LaneCore}" Tag="REDHEX_LANE_CORE"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
+                                            <ComboBox x:Name="CmbCustLaneCore" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_LANE_CORE" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetLaneCore" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="LaneCore" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
                                     </Border>
-                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8">
-                                        <DockPanel>
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                <Border x:Name="ModCbv" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Margin="0,0,6,0" Visibility="Collapsed">
-                                                    <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
-                                                </Border>
-                                                <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}">
-                                                    <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
-                                                </Border>
+
+                                    <!-- REDHEX_PORT_CBV -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="{StaticResource MarginBottom8}"
+                                            Tag="REDHEX_PORT_CBV" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_Cbv}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModCbv" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
                                             </StackPanel>
-                                            <CheckBox x:Name="ChkCustCbv" Content="{local:Loc Settings_Cust_Cbv}" Tag="REDHEX_PORT_CBV"
-                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Hover" Checked="Custom_Changed" Unchecked="Custom_Changed"/>
-                                        </DockPanel>
+                                            <ComboBox x:Name="CmbCustCbv" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_PORT_CBV" VerticalAlignment="Center"
+                                                      MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_On}" Tag="1"/>
+                                                <ComboBoxItem Content="{local:Loc Settings_Option_Off}" Tag="0"/>
+                                            </ComboBox>
+                                            <Button x:Name="ResetCbv" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="ExperimentalCbv" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- REDHEX_LOD_SCALE -->
+                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8"
+                                            Tag="REDHEX_LOD_SCALE" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="158"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{local:Loc Settings_Cust_LodScale}" Style="{StaticResource FieldLabel}"/>
+                                                <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                    <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                        <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                    </Border>
+                                                    <Border x:Name="ModLodScale" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                        <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                    </Border>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                            <TextBox x:Name="TxtCustLodScale" Grid.Column="2" Width="158" FontFamily="Consolas" VerticalAlignment="Center"
+                                                     Tag="REDHEX_LOD_SCALE" MouseEnter="Setting_Hover" GotFocus="Setting_Pin" TextChanged="Custom_TextChanged"/>
+                                            <Button x:Name="ResetLodScale" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                    Tag="LodScale" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                            </Button>
+                                        </Grid>
                                     </Border>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Advanced Switches & Effective Variables Preview -->
-                            <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginTop12}">
-                                <StackPanel>
-                                    <TextBlock Text="{local:Loc Settings_ExtraSwitchesTitle}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
-                                    <TextBlock Text="{local:Loc Settings_ExtraSwitchesLabel}" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
-                                    <TextBox x:Name="TxtExtraSwitches" FontFamily="Consolas" Margin="{StaticResource MarginBottom4}"
-                                             TextChanged="ExtraSwitches_TextChanged"/>
-                                    <TextBlock Text="{local:Loc Settings_ExtraSwitchesHint}" Style="{StaticResource Caption}" Margin="{StaticResource MarginBottom8}"/>
-                                    <TextBlock x:Name="TxtExtraSwitchesWarning" Foreground="{StaticResource StatusWarn}" FontSize="11.5"
-                                               TextWrapping="Wrap" Visibility="Collapsed" Margin="{StaticResource MarginBottom8}"/>
+                            <!-- TAB 4: LAB / QA -->
+                            <StackPanel x:Name="PanelTabQa" Visibility="Collapsed">
+                                <!-- QA Simulation Card -->
+                                <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
+                                    <StackPanel>
+                                        <TextBlock Text="{local:Loc Settings_Cat_QA}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Foreground="{StaticResource StatusWarn}"/>
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,8"
+                                                Tag="REDHEX_TEST_VRAM_BUDGET_MB" Cursor="Hand" MouseEnter="Setting_Hover" MouseLeftButtonDown="Setting_Pin" GotFocus="Setting_Pin">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="170"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{local:Loc Settings_Cust_TestVram}" Style="{StaticResource FieldLabel}"/>
+                                                    <WrapPanel Margin="{StaticResource MarginTop4}">
+                                                        <Border Style="{StaticResource BadgeBorder}" Background="{StaticResource StatusErrorBg}" BorderBrush="{StaticResource StatusErrorBorder}" Margin="0,0,6,0">
+                                                            <TextBlock Text="{local:Loc Settings_Impact_Experimental}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusError}"/>
+                                                        </Border>
+                                                        <Border x:Name="ModTestVram" Style="{StaticResource BadgeBorder}" Background="{StaticResource Accent}" BorderBrush="{StaticResource AccentHover}" Visibility="Collapsed">
+                                                            <TextBlock Text="{local:Loc Settings_ModifiedBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                                <ComboBox x:Name="CmbCustTestVram" Grid.Column="2" SelectedIndex="0" Tag="REDHEX_TEST_VRAM_BUDGET_MB" VerticalAlignment="Center"
+                                                          MouseEnter="Setting_Hover" GotFocus="Setting_Pin" SelectionChanged="Custom_ComboChanged">
+                                                    <ComboBoxItem Content="{local:Loc Settings_AutoPlaceholder}" Tag=""/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_TestVram_7600}" Tag="7600"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_TestVram_11264}" Tag="11264"/>
+                                                    <ComboBoxItem Content="{local:Loc Settings_TestVram_15360}" Tag="15360"/>
+                                                </ComboBox>
+                                                <Button x:Name="ResetTestVram" Grid.Column="3" Style="{StaticResource MiniIconButton}" Margin="6,0,0,0" Visibility="Collapsed"
+                                                        Tag="TestVramBudgetMb" ToolTip="{local:Loc Settings_ResetSingleTooltip}" AutomationProperties.Name="{local:Loc Settings_ResetSingleTooltip}" Click="BtnResetSingleCustom_Click">
+                                                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M 10 3 A 6 6 0 1 0 15.2 11.5 H 13.4 A 4.4 4.4 0 1 1 10 4.6 L 12.2 6.8 H 8 V 2.6 L 10 3 Z"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
 
-                                    <!-- Toggleable Test Variables -->
-                                    <TextBlock Text="{local:Loc Settings_TestVarsTitle}" Style="{StaticResource FieldLabel}" Margin="0,4,0,2"/>
-                                    <TextBlock Text="{local:Loc Settings_TestVarsHint}" Style="{StaticResource Caption}" Margin="{StaticResource MarginBottom8}"/>
-                                    <Grid Margin="{StaticResource MarginBottom8}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="1.2*"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="0.8*"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{local:Loc Settings_TestVarKeyLabel}" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
-                                            <TextBox x:Name="TxtNewTestVarKey" FontFamily="Consolas"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{local:Loc Settings_TestVarValueLabel}" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
-                                            <TextBox x:Name="TxtNewTestVarValue" FontFamily="Consolas"/>
-                                        </StackPanel>
-                                        <Button x:Name="BtnAddTestVar" Grid.Column="4" Content="{local:Loc Settings_TestVarAdd}"
-                                                Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom" Click="BtnAddTestVar_Click"/>
-                                    </Grid>
-                                    <TextBlock x:Name="TxtTestVarError" Foreground="{StaticResource StatusError}" FontSize="11.5"
-                                               TextWrapping="Wrap" Visibility="Collapsed" Margin="{StaticResource MarginBottom8}"/>
-                                    <ItemsControl x:Name="ListTestVars" Margin="{StaticResource MarginBottom8}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}"
-                                                        BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,0,5">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
-                                                                  Margin="0,0,8,0" Checked="TestVar_Toggled" Unchecked="TestVar_Toggled"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding Key}" FontFamily="Consolas" FontWeight="SemiBold"
-                                                                   VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Grid.Column="2" Text="{Binding Value}" FontFamily="Consolas"
-                                                                   Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                                        <Button Grid.Column="3" Content="{local:Loc Settings_TestVarRemove}" Tag="{Binding}"
-                                                                Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="11"
-                                                                Click="BtnRemoveTestVar_Click"/>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                <!-- Unified Test Variables & Launch Preview Card -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <TextBlock Text="{local:Loc Settings_TestVarsTitle}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
+                                        <TextBlock Text="{local:Loc Settings_TestVarsHint}" Style="{StaticResource Caption}" Margin="{StaticResource MarginBottom8}"/>
+                                        <Grid Margin="{StaticResource MarginBottom8}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.25*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="0.75*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{local:Loc Settings_TestVarKeyLabel}" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
+                                                <TextBox x:Name="TxtNewTestVarKey" FontFamily="Consolas"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{local:Loc Settings_TestVarValueLabel}" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
+                                                <TextBox x:Name="TxtNewTestVarValue" FontFamily="Consolas"/>
+                                            </StackPanel>
+                                            <Button x:Name="BtnAddTestVar" Grid.Column="4" Content="{local:Loc Settings_TestVarAdd}"
+                                                    Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom" Click="BtnAddTestVar_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="TxtTestVarError" Foreground="{StaticResource StatusError}" FontSize="11.5"
+                                                   TextWrapping="Wrap" Visibility="Collapsed" Margin="{StaticResource MarginBottom8}"/>
+                                        <ItemsControl x:Name="ListTestVars" Margin="{StaticResource MarginBottom12}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}"
+                                                            BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,0,5">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
+                                                                      Margin="0,0,8,0" Checked="TestVar_Toggled" Unchecked="TestVar_Toggled"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Key}" FontFamily="Consolas" FontWeight="SemiBold"
+                                                                       VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Value}" FontFamily="Consolas"
+                                                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                            <Button Grid.Column="3" Content="{local:Loc Settings_TestVarRemove}" Tag="{Binding}"
+                                                                    Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="11"
+                                                                    Click="BtnRemoveTestVar_Click"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
 
-                                    <Expander x:Name="ExpEnvPreview" Header="{local:Loc Settings_EffectivePreviewToggle}" IsExpanded="False">
-                                        <TextBox x:Name="TxtEnvPreview" MaxHeight="220" Margin="{StaticResource MarginTop8}" IsReadOnly="True"
+                                        <DockPanel Margin="{StaticResource MarginBottom8}">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button x:Name="BtnPreviewDiff" Content="{local:Loc Settings_PreviewModeDiff}"
+                                                        Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11" Margin="0,0,6,0"
+                                                        Click="BtnPreviewMode_Click" Tag="diff"/>
+                                                <Button x:Name="BtnPreviewFull" Content="{local:Loc Settings_PreviewModeFull}"
+                                                        Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11" Margin="0,0,6,0"
+                                                        Click="BtnPreviewMode_Click" Tag="full"/>
+                                                <Button x:Name="BtnCopyPreview" Content="{local:Loc Settings_PreviewCopy}"
+                                                        Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11"
+                                                        Click="BtnCopyPreview_Click"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{local:Loc Settings_EffectivePreviewToggle}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBox x:Name="TxtEnvPreview" Height="220" IsReadOnly="True"
                                                  FontFamily="Consolas" FontSize="11" VerticalScrollBarVisibility="Auto"
                                                  VerticalContentAlignment="Top" TextWrapping="Wrap"/>
-                                    </Expander>
-                                </StackPanel>
-                            </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Sticky Details Inspector -->
+                    <!-- Sticky Click-to-Pin Details Inspector -->
                     <Border Grid.Column="2" Style="{StaticResource CardBorderElevated}">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <TextBlock Text="{local:Loc Settings_DetailsHeader}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnUnpinDetails" DockPanel.Dock="Right" Content="{local:Loc Settings_DetailsUnpin}"
+                                            Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="11"
+                                            Visibility="Collapsed" Click="BtnUnpinDetails_Click"/>
+                                    <TextBlock Text="{local:Loc Settings_DetailsHeader}" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
+                                </DockPanel>
                                 <WrapPanel x:Name="PanelDescBadges" Visibility="Collapsed" Margin="{StaticResource MarginBottom8}">
                                     <Border x:Name="BadgeDescCategory" Style="{StaticResource BadgeBorder}" Margin="0,0,6,4">
                                         <TextBlock x:Name="TxtDescCategory" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                                     </Border>
-                                    <Border x:Name="BadgeDescImpact" Style="{StaticResource BadgeBorder}" Margin="0,0,0,4">
+                                    <Border x:Name="BadgeDescImpact" Style="{StaticResource BadgeBorder}" Margin="0,0,6,4">
                                         <TextBlock x:Name="TxtDescImpactBadge" FontSize="11" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <Border x:Name="BadgeDescPinned" Style="{StaticResource BadgeBorder}" Background="{StaticResource BrandRedBg}" BorderBrush="{StaticResource BrandRedBorder}" Margin="0,0,0,4" Visibility="Collapsed">
+                                        <TextBlock Text="{local:Loc Settings_PinnedBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     </Border>
                                 </WrapPanel>
                                 <TextBlock x:Name="TxtDescTitle" Text="{local:Loc Settings_DetailsSelectTitle}" Style="{StaticResource CardTitle}" Margin="{StaticResource MarginBottom4}"/>
@@ -903,19 +1621,22 @@
                                 <TextBlock x:Name="TxtDescImpact" Text="{local:Loc Settings_DetailsDefaultImpact}"
                                            Style="{StaticResource BodyMuted}" Margin="{StaticResource MarginBottom12}"/>
                                 <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="4" Padding="10,8">
+                                        BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="{StaticResource MarginBottom8}">
                                     <TextBlock x:Name="TxtDescDefault" Style="{StaticResource MonoText}" FontSize="11.5"/>
+                                </Border>
+                                <Border x:Name="BorderDescWarning" Background="{StaticResource StatusWarnBg}" BorderBrush="{StaticResource StatusWarnBorder}"
+                                        BorderThickness="1" CornerRadius="4" Padding="10,8" Visibility="Collapsed">
+                                    <TextBlock x:Name="TxtDescWarning" Foreground="{StaticResource StatusWarn}" FontSize="11.5" TextWrapping="Wrap"/>
                                 </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
                 </Grid>
 
-                <WrapPanel Grid.Row="2" Margin="{StaticResource MarginTop12}">
+                <WrapPanel Grid.Row="4" Margin="{StaticResource MarginTop12}">
                     <Button Content="{local:Loc Settings_SaveJson}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" Click="BtnSaveJson_Click"/>
                     <Button Content="{local:Loc Settings_LoadJson}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" Click="BtnLoadJson_Click"/>
-                    <Button Content="{local:Loc Settings_ExportBat}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" Click="BtnExportBat_Click"/>
-                    <Button Content="{local:Loc Settings_ResetDefaults}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4" Click="BtnResetCustom_Click"/>
+                    <Button Content="{local:Loc Settings_ExportBat}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4" Click="BtnExportBat_Click"/>
                 </WrapPanel>
             </Grid>
 
@@ -1075,6 +1796,23 @@
                     <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
                         <StackPanel>
                             <TextBlock Text="{local:Loc Smoke_ConfigsTitle}" Style="{StaticResource CardTitle}"/>
+
+                            <!-- Quick Scenario Bar -->
+                            <Grid Margin="{StaticResource MarginBottom12}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{local:Loc Smoke_ScenarioLabel}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="CmbSmokeScenario" Grid.Column="2" SelectionChanged="CmbSmokeScenario_SelectionChanged"/>
+                                <Button x:Name="BtnSmokeUseCurrent" Grid.Column="4" Content="{local:Loc Smoke_UseCurrentBtn}"
+                                        Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5"
+                                        Click="BtnSmokeUseCurrent_Click"/>
+                            </Grid>
+
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -1087,7 +1825,7 @@
                                     <CheckBox x:Name="ChkSmokeFrameGenA" Content="{local:Loc Smoke_FrameGenLabel}" Margin="{StaticResource MarginTop8}"
                                               Checked="SmokeConfig_Changed" Unchecked="SmokeConfig_Changed"/>
                                     <TextBlock Text="{local:Loc Smoke_ExtraVarsLabel}" Style="{StaticResource Caption}" Margin="0,8,0,2"/>
-                                    <TextBox x:Name="TxtSmokeExtraA" FontFamily="Consolas"/>
+                                    <TextBox x:Name="TxtSmokeExtraA" FontFamily="Consolas" TextChanged="SmokeExtra_TextChanged"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock x:Name="TxtSmokeConfigB" Style="{StaticResource FieldLabel}" Margin="{StaticResource MarginBottom4}"/>
@@ -1095,11 +1833,13 @@
                                     <CheckBox x:Name="ChkSmokeFrameGenB" Content="{local:Loc Smoke_FrameGenLabel}" Margin="{StaticResource MarginTop8}"
                                               Checked="SmokeConfig_Changed" Unchecked="SmokeConfig_Changed"/>
                                     <TextBlock Text="{local:Loc Smoke_ExtraVarsLabel}" Style="{StaticResource Caption}" Margin="0,8,0,2"/>
-                                    <TextBox x:Name="TxtSmokeExtraB" FontFamily="Consolas"/>
+                                    <TextBox x:Name="TxtSmokeExtraB" FontFamily="Consolas" TextChanged="SmokeExtra_TextChanged"/>
                                 </StackPanel>
                             </Grid>
                             <TextBlock x:Name="TxtSmokeFgNotice" Foreground="{StaticResource StatusWarn}" FontSize="11.5"
                                        TextWrapping="Wrap" Margin="{StaticResource MarginTop8}" Visibility="Collapsed"/>
+                            <TextBlock x:Name="TxtSmokeShaderNotice" Text="{local:Loc Smoke_ShaderNotice}" Foreground="{StaticResource StatusWarn}" FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="{StaticResource MarginTop4}" Visibility="Collapsed"/>
 
                             <WrapPanel Margin="{StaticResource MarginTop12}" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,16,8">
@@ -1126,6 +1866,11 @@
                                     <TextBox x:Name="TxtSmokePhaseDrive" Width="50" Text="25"/>
                                 </StackPanel>
                             </WrapPanel>
+
+                            <TextBlock x:Name="TxtSmokePresentMonHint"
+                                       Text="{local:Loc Smoke_PresentMonHint}"
+                                       Foreground="{StaticResource TextSecondary}" FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
 
@@ -1157,7 +1902,7 @@
                     </Border>
 
                     <!-- Summary -->
-                    <Border Style="{StaticResource CardBorder}">
+                    <Border Style="{StaticResource CardBorder}" Margin="{StaticResource MarginBottom12}">
                         <StackPanel>
                             <DockPanel Margin="{StaticResource MarginBottom8}">
                                 <Button x:Name="BtnSmokeExport" DockPanel.Dock="Right" Content="{local:Loc Smoke_ExportReport}"
@@ -1170,6 +1915,54 @@
                             <TextBox x:Name="TxtSmokeLog" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
                                      Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" MaxHeight="160"
                                      VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Recent Runs History -->
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <DockPanel Margin="{StaticResource MarginBottom8}">
+                                <Button x:Name="BtnRefreshRecentRuns" DockPanel.Dock="Right" Content="{local:Loc Smoke_RecentRunsRefresh}"
+                                        Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11.5"
+                                        Click="BtnRefreshRecentRuns_Click"/>
+                                <TextBlock Text="{local:Loc Smoke_RecentRunsTitle}" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock x:Name="TxtRecentRunsEmpty" Text="{local:Loc Smoke_RecentRunsEmpty}" Style="{StaticResource Caption}" Visibility="Collapsed"/>
+                            <ItemsControl x:Name="ListRecentRuns">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource BgControl}" BorderBrush="{StaticResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                    <TextBlock Text="{Binding HeaderText}" Style="{StaticResource FieldLabel}"/>
+                                                    <TextBlock Text="{Binding SummaryText}" Style="{StaticResource MonoCaption}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="{local:Loc Smoke_OpenFolder}" Tag="{Binding Folder}"
+                                                        Style="{StaticResource SecondaryButton}" Padding="8,3" FontSize="11" Margin="0,0,6,0"
+                                                        Click="BtnOpenRecentRunFolder_Click"/>
+                                                <Button Grid.Column="2" Content="{local:Loc Smoke_OpenLog}" Tag="{Binding LogFile}"
+                                                        Padding="8,3" FontSize="11" Click="BtnOpenRecentRunLog_Click">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasLog}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Border>
                 </StackPanel>
